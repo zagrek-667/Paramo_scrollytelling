@@ -1095,7 +1095,7 @@ var GAME=(function(){
   function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath();}
   /* ---- Helpers de dibujo (solo estética; no tocan física/colisiones) ---- */
   function float(x,y,txt,c){floats.push({x:x,y:y,t:txt,c:c,life:1});}
-  function initDust(){dust=[];var n=reduced?10:22;for(var i=0;i<n;i++)dust.push({x:Math.random()*W,y:Math.random()*H,r:0.5+Math.random()*1.4,vx:4+Math.random()*10,a:0.04+Math.random()*0.1});}
+  function initDust(){dust=[];var n=reduced?10:26;for(var i=0;i<n;i++){var dense=!reduced&&Math.random()<0.18;dust.push({x:Math.random()*W,y:Math.random()*H,r:dense?(1.6+Math.random()*2.2):(0.5+Math.random()*1.4),vx:(dense?2+Math.random()*4:5+Math.random()*12)*(reduced?0.5:1),amp:reduced?0:(4+Math.random()*14),ph:Math.random()*6.283,ps:(reduced?0:(0.4+Math.random()*1.1)),a0:(dense?0.06:0.04)+Math.random()*(dense?0.1:0.12),dense:dense});}}
   function lerpHex(h,amt,light){ // aclara(+)/oscurece(-) un color hex sencillo
     var n=parseInt(h.slice(1),16),r=(n>>16)&255,g=(n>>8)&255,b=n&255,f=light?255:0;
     r=Math.round(r+(f-r)*amt);g=Math.round(g+(f-g)*amt);b=Math.round(b+(f-b)*amt);
@@ -1147,29 +1147,74 @@ var GAME=(function(){
     }
     cx.restore();
   }
-  // Colector/cisterna metálica curva con volumen (mismo ancho/alto de colisión que paddle).
+  // Colector: artesa/depósito trazado SOLO con líneas en perspectiva axonométrica (oblicua).
+  // La cara frontal-superior se apoya EXACTA sobre la franja de captura (x..x+w en py);
+  // la profundidad se proyecta hacia arriba-atrás (dx,dy) sin mover la hitbox (paddle.w/h/y).
   function drawCollector(px,py,w,h){
     var x=px-w/2,hasShield=meter>=5;
+    // ejes de fuga de la proyección oblicua (volumen visual, nunca colisión)
+    var dx=14,dy=-13;            // desplazamiento del plano trasero/superior
+    var amber='rgba(201,135,47,', hueso='rgba(232,220,200,';
+    // vértices de la franja de captura (cara frontal superior)
+    var fL={x:x,y:py}, fR={x:x+w,y:py};            // borde frontal (rim de captura)
+    var bL={x:x+dx,y:py+dy}, bR={x:x+w+dx,y:py+dy}; // borde trasero (en profundidad)
+    // base de la cara frontal (pared delantera baja hasta py+h)
+    var bottomL={x:x,y:py+h}, bottomR={x:x+w,y:py+h};
     cx.save();
-    // sombra proyectada
-    cx.fillStyle='rgba(0,0,0,.35)';cx.beginPath();cx.ellipse(px,py+h+4,w*0.5,5,0,0,6.283);cx.fill();
-    // cuerpo cilíndrico metálico
-    rr(x,py,w,h+4,6);
-    var body=cx.createLinearGradient(0,py,0,py+h+4);
-    body.addColorStop(0,'#e7b668');body.addColorStop(0.18,'#c9872f');body.addColorStop(0.55,'#8f5a22');body.addColorStop(1,'#5e3a16');
-    cx.fillStyle=body;cx.fill();
-    // reborde superior iluminado
-    cx.lineWidth=2;cx.strokeStyle='rgba(255,230,180,.75)';cx.beginPath();cx.moveTo(x+4,py+1);cx.lineTo(x+w-4,py+1);cx.stroke();
-    // lámina de agua recogida que brilla dentro
-    cx.save();rr(x+5,py+3,w-10,h-5,4);cx.clip();
-    var wat=cx.createLinearGradient(0,py+3,0,py+h);
-    wat.addColorStop(0,'rgba(127,208,176,.85)');wat.addColorStop(1,'rgba(60,120,110,.6)');
-    cx.fillStyle=wat;cx.fillRect(x+5,py+5,w-10,h);
-    cx.fillStyle='rgba(255,255,255,.4)';cx.fillRect(x+7,py+5,w-14,1.5);
-    cx.restore();
-    // reflejo lateral
-    cx.fillStyle='rgba(255,255,255,.14)';cx.fillRect(x+6,py+2,w*0.3,2);
-    if(hasShield){cx.strokeStyle='rgba(107,122,82,.8)';cx.lineWidth=2;rr(x-3,py-3,w+6,h+10,8);cx.stroke();}
+    cx.lineJoin='round';cx.lineCap='round';
+    // sombra proyectada muy tenue bajo la artesa
+    cx.fillStyle='rgba(0,0,0,.28)';cx.beginPath();cx.ellipse(px+dx*0.4,py+h+4,w*0.5,4,0,0,6.283);cx.fill();
+    // relleno MUY tenue del plano superior (no hueco del todo), sin protagonismo
+    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(fR.x,fR.y);cx.lineTo(bR.x,bR.y);cx.lineTo(bL.x,bL.y);cx.closePath();
+    var topFill=cx.createLinearGradient(0,py+dy,0,py);
+    topFill.addColorStop(0,'rgba(127,208,176,.10)');topFill.addColorStop(1,'rgba(201,135,47,.06)');
+    cx.fillStyle=topFill;cx.fill();
+    // relleno translúcido de la cara frontal (lámina de agua recogida, apenas sugerida)
+    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(fR.x,fR.y);cx.lineTo(bottomR.x,bottomR.y);cx.lineTo(bottomL.x,bottomL.y);cx.closePath();
+    var faceFill=cx.createLinearGradient(0,py,0,py+h);
+    faceFill.addColorStop(0,'rgba(127,208,176,.14)');faceFill.addColorStop(1,'rgba(60,120,110,.05)');
+    cx.fillStyle=faceFill;cx.fill();
+    // --- ARISTAS EN PERSPECTIVA (el protagonismo es la línea) ---
+    // halo ámbar sutil en las aristas
+    cx.shadowColor='rgba(201,135,47,.5)';cx.shadowBlur=reduced?3:7;
+    // aristas traseras (más tenues: están "más lejos")
+    cx.lineWidth=1;cx.strokeStyle=amber+'.45)';
+    cx.beginPath();cx.moveTo(bL.x,bL.y);cx.lineTo(bR.x,bR.y);cx.stroke();                 // rim trasero
+    cx.beginPath();cx.moveTo(bL.x,bL.y);cx.lineTo(bL.x,bL.y+h);cx.lineTo(bR.x,bR.y+h);cx.lineTo(bR.x,bR.y);cx.stroke(); // pared trasera
+    // líneas de fuga (conectan frente y fondo -> sensación de profundidad)
+    cx.strokeStyle=amber+'.6)';cx.lineWidth=1.1;
+    cx.beginPath();
+    cx.moveTo(fL.x,fL.y);cx.lineTo(bL.x,bL.y);
+    cx.moveTo(fR.x,fR.y);cx.lineTo(bR.x,bR.y);
+    cx.moveTo(bottomL.x,bottomL.y);cx.lineTo(bL.x,bL.y+h);
+    cx.moveTo(bottomR.x,bottomR.y);cx.lineTo(bR.x,bR.y+h);
+    cx.stroke();
+    // cara frontal (pared delantera) y rim de captura, bien marcadas y claras
+    cx.strokeStyle=amber+'.9)';cx.lineWidth=1.6;
+    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(bottomL.x,bottomL.y);cx.lineTo(bottomR.x,bottomR.y);cx.lineTo(fR.x,fR.y);cx.stroke();
+    // rim/borde de captura iluminado en hueso (la franja exacta de colisión)
+    cx.strokeStyle=hueso+'.95)';cx.lineWidth=2;
+    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(fR.x,fR.y);cx.stroke();
+    cx.shadowBlur=0;
+    // nervaduras internas: líneas de fuga del "suelo" del canal (refuerzan perspectiva)
+    cx.strokeStyle=amber+'.3)';cx.lineWidth=0.8;
+    cx.beginPath();
+    cx.moveTo(x+w*0.28,py);cx.lineTo(x+w*0.28+dx,py+dy);
+    cx.moveTo(x+w*0.5,py);cx.lineTo(x+w*0.5+dx,py+dy);
+    cx.moveTo(x+w*0.72,py);cx.lineTo(x+w*0.72+dx,py+dy);
+    cx.stroke();
+    // nivel de agua recogida como una única línea brillante dentro del canal
+    var wl=py+2;cx.strokeStyle='rgba(127,208,176,.7)';cx.lineWidth=1;
+    cx.beginPath();cx.moveTo(fL.x+3,wl);cx.lineTo(fR.x-3,wl);cx.lineTo(bR.x-3,wl+dy);cx.lineTo(bL.x+3,wl+dy);cx.stroke();
+    // escudo (meter>=5): bóveda de líneas sobre el canal, coherente con el wireframe
+    if(hasShield){
+      cx.shadowColor='rgba(107,122,82,.55)';cx.shadowBlur=reduced?2:6;
+      cx.strokeStyle='rgba(107,122,82,.85)';cx.lineWidth=1.3;
+      cx.beginPath();cx.moveTo(fL.x-4,py-2);cx.quadraticCurveTo(px+dx*0.4,py-22,fR.x+4+dx,py-2+dy);cx.stroke(); // arco frontal
+      cx.strokeStyle='rgba(107,122,82,.45)';cx.lineWidth=1;
+      cx.beginPath();cx.moveTo(px,py-18);cx.lineTo(px+dx,py-18+dy);cx.stroke();                                 // nervio del arco
+      cx.shadowBlur=0;
+    }
     cx.restore();
   }
   // Depósito/tanque lateral que indica el nivel de acuífero (0..5).
@@ -1200,17 +1245,74 @@ var GAME=(function(){
     cx.fillStyle='rgba(60,42,26,.55)';cx.beginPath();cx.moveTo(0,H*0.58);
     for(var mx=0;mx<=W;mx+=48)cx.lineTo(mx,H*0.58-Math.sin(mx*0.015+1)*26-14);
     cx.lineTo(W,H);cx.lineTo(0,H);cx.fill();
+    // Central PÁRAMO-OMEGA en el horizonte: torre + antenas, silueta en líneas (coherente con el colector)
+    var hz0=H*0.58;
+    cx.save();cx.lineCap='round';cx.lineJoin='round';
+    cx.strokeStyle='rgba(60,42,26,.85)';cx.fillStyle='rgba(28,20,12,.6)';cx.lineWidth=1.2;
+    // torre principal de la central
+    var tbx=W*0.2,tby=hz0-6;
+    cx.fillRect(tbx-7,tby-40,14,40);cx.strokeRect(tbx-7,tby-40,14,40);
+    cx.beginPath();cx.moveTo(tbx-7,tby-40);cx.lineTo(tbx,tby-54);cx.lineTo(tbx+7,tby-40);cx.stroke(); // remate
+    cx.beginPath();cx.moveTo(tbx,tby-54);cx.lineTo(tbx,tby-66);cx.stroke();                            // mástil
+    cx.beginPath();cx.arc(tbx,tby-66,1.6,0,6.283);cx.fillStyle='rgba(201,135,47,.9)';cx.fill();        // baliza ámbar
+    // antenas/torres de celosía a la derecha
+    cx.strokeStyle='rgba(60,42,26,.7)';cx.lineWidth=1;
+    [[W*0.82,34],[W*0.9,24]].forEach(function(a){var ax=a[0],ah=a[1];
+      cx.beginPath();cx.moveTo(ax-5,hz0);cx.lineTo(ax,hz0-ah);cx.lineTo(ax+5,hz0);cx.stroke();
+      cx.beginPath();cx.moveTo(ax,hz0-ah);cx.lineTo(ax,hz0-ah-8);cx.stroke();
+      cx.beginPath();cx.moveTo(ax-3,hz0-ah*0.5);cx.lineTo(ax+3,hz0-ah*0.5);cx.stroke();});
+    cx.restore();
     // ladera cercana verdosa reseca
     cx.fillStyle='rgba(107,122,82,.22)';cx.beginPath();cx.moveTo(0,H*0.74);
     for(var nx=0;nx<=W;nx+=40)cx.lineTo(nx,H*0.74-Math.sin(nx*0.02)*16-8);
     cx.lineTo(W,H);cx.lineTo(0,H);cx.fill();
+    // grietas de tierra seca sobre la ladera (líneas finas, sin recargar)
+    cx.save();cx.strokeStyle='rgba(40,28,16,.5)';cx.lineWidth=0.9;
+    var cry=H*0.82;
+    cx.beginPath();cx.moveTo(W*0.1,cry);cx.lineTo(W*0.24,cry+6);cx.lineTo(W*0.3,cry+2);cx.moveTo(W*0.24,cry+6);cx.lineTo(W*0.27,cry+16);cx.stroke();
+    cx.beginPath();cx.moveTo(W*0.55,cry+10);cx.lineTo(W*0.7,cry+4);cx.lineTo(W*0.84,cry+12);cx.moveTo(W*0.7,cry+4);cx.lineTo(W*0.72,cry-6);cx.stroke();
+    cx.restore();
+    // frailejones secos: siluetas de línea (tallo + roseta) salpicadas en la ladera
+    cx.save();cx.lineCap='round';
+    [[W*0.12,H*0.8,12],[W*0.38,H*0.86,15],[W*0.66,H*0.82,11],[W*0.88,H*0.88,14]].forEach(function(f){
+      var fx=f[0],fy=f[1],fh=f[2];
+      cx.strokeStyle='rgba(107,122,82,.5)';cx.lineWidth=2;
+      cx.beginPath();cx.moveTo(fx,fy);cx.lineTo(fx,fy-fh);cx.stroke();          // tallo
+      cx.strokeStyle='rgba(107,122,82,.6)';cx.lineWidth=1;                      // roseta de hojas
+      for(var a2=0;a2<6;a2++){var an=-Math.PI/2+(a2-2.5)*0.5;
+        cx.beginPath();cx.moveTo(fx,fy-fh);cx.lineTo(fx+Math.cos(an)*6,fy-fh+Math.sin(an)*6);cx.stroke();}
+    });
+    cx.restore();
+    // insinuación del ACUÍFERO subterráneo: arco tenue bajo la ladera (línea de agua oculta)
+    cx.save();cx.strokeStyle='rgba(127,208,176,.12)';cx.lineWidth=1.4;
+    cx.beginPath();cx.moveTo(0,H*0.95);cx.quadraticCurveTo(W*0.5,H*0.88,W,H*0.95);cx.stroke();
+    cx.restore();
     // bruma/polvo suspendido
-    bruma=(bruma+dt*0.3)%1;
+    bruma+=dt;
     var hz=cx.createLinearGradient(0,H*0.55,0,H);hz.addColorStop(0,'rgba(201,169,120,0)');hz.addColorStop(1,'rgba(201,169,120,.07)');
     cx.fillStyle=hz;cx.fillRect(0,H*0.55,W,H*0.45);
-    // partículas de polvo (ligeras, se reciclan)
-    for(var i=0;i<dust.length;i++){var p=dust[i];p.x+=p.vx*dt;if(p.x>W+4){p.x=-4;p.y=Math.random()*H;}cx.globalAlpha=p.a;cx.fillStyle='#d8c29a';cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.283);cx.fill();}
+    // ráfaga de viento: factor global lento que acelera/afloja la deriva (aire cargado)
+    var gust=reduced?1:(1+0.55*Math.sin(bruma*0.6)+0.25*Math.sin(bruma*1.7+1.3));
+    // veta de polvo más densa cruzando la escena (banda difusa en deriva)
+    if(!reduced){var vx=((bruma*42)%(W+260))-130,vy=H*0.4+Math.sin(bruma*0.5)*40;
+      var veil=cx.createRadialGradient(vx,vy,8,vx,vy,150);
+      veil.addColorStop(0,'rgba(201,169,120,.09)');veil.addColorStop(1,'rgba(201,169,120,0)');
+      cx.fillStyle=veil;cx.fillRect(0,0,W,H);}
+    // partículas de polvo (deriva irregular + remolino + opacidad que respira; se reciclan)
+    for(var i=0;i<dust.length;i++){var p=dust[i];
+      p.x+=p.vx*gust*dt;
+      p.y+=(p.amp*Math.sin(bruma*p.ps+p.ph))*dt;   // deriva vertical sinusoidal (remolino sutil)
+      if(p.x>W+6){p.x=-6;p.y=Math.random()*H;}
+      if(p.y<-6)p.y=H+6;else if(p.y>H+6)p.y=-6;
+      var pa=p.a0*(0.5+0.5*Math.abs(Math.sin(bruma*(0.6+p.ps)+p.ph)))*(reduced?1:gust*0.9+0.3);
+      cx.globalAlpha=Math.min(0.28,pa);cx.fillStyle=p.dense?'#c7ac82':'#d8c29a';
+      cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.283);cx.fill();}
     cx.globalAlpha=1;
+    // viñeta que respira: oscurece bordes de forma opresiva y leve (muy barato)
+    if(!reduced){var vig=0.16+0.08*Math.sin(bruma*0.4);
+      var vg=cx.createRadialGradient(W*0.5,H*0.52,H*0.3,W*0.5,H*0.52,H*0.85);
+      vg.addColorStop(0,'rgba(10,7,4,0)');vg.addColorStop(1,'rgba(10,7,4,'+vig.toFixed(3)+')');
+      cx.fillStyle=vg;cx.fillRect(0,0,W,H);}
   }
   function idle(){
     drawBackground(0);
