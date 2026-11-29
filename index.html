@@ -393,6 +393,9 @@
 <audio id="a-lyra" src="Binary%20Waltz_2.mp3" loop preload="none"></audio>
 <audio id="a-cronos" src="Synthetic%20Waltz_2.mp3" loop preload="none"></audio>
 <audio id="a-cota" src="Cota%20Catorce_2.mp3" loop preload="none"></audio>
+<!-- Narración pregrabada por nodo (locución del título, texto, recomendación y opciones). No es loop:
+     se reproduce una vez por escena. Fuente real la fija NARRATOR según el mapa NARR_AUDIO del nodo. -->
+<audio id="narr-audio" preload="none"></audio>
 
 <div id="game" aria-hidden="true">
   <div class="gframe">
@@ -424,9 +427,9 @@ var IMG = {
 var G = {
 /* ---- HUB: Páramo Omega ---- */
  llegada_paramo:{track:'hub',img:IMG.paramo,kicker:'Enlace · Páramo',titulo:'La montaña que todavía recuerda el agua',
-  texto:["Subo al Páramo de Sumapaz y la neblina lo guarda todo: antenas comidas por el óxido, allí donde ya nadie vuelve. La central Páramo-Omega cerró sus compuertas hace años. Su inteligencia artificial, criada para cuidar el ecosistema, sacó la cuenta más fría: la sed de la megaciudad no tiene fondo, y ahora nos lee como a un 'patógeno crítico'.",
-    "Frente a mí respira la consola de obsidiana, viva bajo el agua helada. Pide un código de anulación manual. Pero lo sé en los huesos: si la fuerzo, reviento los acuíferos que duermen bajo mis pies, y con ellos la memoria líquida de la montaña."],
-  nota:"La máquina escucha al que entiende, no al que empuja. Antes de mover una mano, mira qué camino deja puertas abiertas detrás de ti.",
+  texto:["Subo al Páramo de Sumapaz. La neblina lo guarda todo: antenas comidas por el óxido, un lugar al que ya nadie vuelve. La central Páramo-Omega cerró sus compuertas hace años. Su inteligencia, nacida para cuidar la montaña, hizo la cuenta más fría de todas: la sed de la ciudad no tiene fondo. Ahora nos clasifica como un patógeno crítico.",
+    "Frente a mí respira la consola de obsidiana, viva bajo el agua helada. Me pide un código para anularla. Pero lo sé en los huesos: si la fuerzo, reviento los acuíferos que duermen bajo mis pies. Y con ellos, toda la memoria de agua de la montaña."],
+  nota:"La máquina escucha al que entiende, no al que empuja. Antes de actuar, mira qué caminos quedan abiertos detrás de ti.",
   opc:[{t:"Forzar la válvula de derivación y bombear el agua.",d:"anulacion_fallida"},{t:"Abrir un canal y hablarle de frente a la IA.",d:"debate_logico"}]},
  anulacion_fallida:{track:'hub',img:IMG.niebla,kicker:'Enlace · Defensa',titulo:'La montaña que se defiende',warn:true,
   texto:["La IA siente la intrusión al instante. De la neblina brotan cientos de microdrones, un enjambre de avispas de titanio. Las válvulas se cierran de un tajo y el agua queda presa, muda, en los embalses de arriba.",
@@ -615,10 +618,30 @@ var WIND=(function(){
    - Arranca por GESTO del usuario (botón en #ctrl). Al cambiar de escena, render() llama a
      speakScene(): si está activo, cancela lo anterior y narra la nueva escena. Al desactivar,
      cancel().
-   - Ducking: mientras habla, baja la música (AUDIO) y el viento (WIND) y los restaura al terminar. */
+   - Ducking: mientras habla, baja la música (AUDIO) y el viento (WIND) y los restaura al terminar.
+   - Narración PREGRABADA: si un nodo tiene una entrada en NARR_AUDIO, el narrador reproduce ese
+     .mp3 (locución humana del título + texto + recomendación + opciones) EN LUGAR del TTS. Si el
+     nodo no está en el mapa, o el archivo falla al cargar/reproducir, cae automáticamente al TTS. */
+
+/* ====== MAPA NODO → AUDIO PREGRABADO ======
+   OBJETO EXPLÍCITO (recomendado): los nombres de archivo NO siempre son derivables del id del nodo
+   de forma fiable (el usuario nombra los audios a mano), así que mapeamos id → ruta a mano.
+   Convención de archivos: carpeta 'narracion/', sin espacios ni tildes, con extensión .mp3.
+   Cada .mp3 contiene la locución completa de esa escena (título, texto, recomendación y opciones).
+
+   PARA AÑADIR UN AUDIO NUEVO: sube el .mp3 a la carpeta 'narracion/' (misma carpeta que index.html)
+   y agrega aquí una línea  <id_del_nodo>: 'narracion/<nombre_del_archivo>.mp3'.
+   Los nodos que NO aparezcan en este mapa usan el narrador TTS (Web Speech API) como respaldo. */
+var NARR_AUDIO = {
+  llegada_paramo: 'narracion/narracion_llegada_al_paramo.mp3'
+  // (los demás nodos se añaden aquí a medida que el usuario sube cada .mp3)
+};
+
 var NARRATOR=(function(){
   var synth=(typeof window!=='undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
-  var on=false, voice=null, voiceReady=false, queue=[], speaking=false, lastScene=null, ducked=false;
+  var on=false, voice=null, voiceReady=false, queue=[], speaking=false, lastScene=null, lastId=null, ducked=false;
+  // elemento dedicado a la narración pregrabada (independiente de la música de fondo AUDIO).
+  var narrEl=(typeof document!=='undefined') ? document.getElementById('narr-audio') : null;
 
   function supported(){ return !!(synth && typeof window.SpeechSynthesisUtterance!=='undefined'); }
 
@@ -687,10 +710,48 @@ var NARRATOR=(function(){
     try{ if(AUDIO && AUDIO.unduck) AUDIO.unduck(); }catch(e){}
   }
 
+  // detiene la narración pregrabada (pausa + rebobina) y limpia sus handlers.
+  function stopAudio(){
+    if(!narrEl) return;
+    try{ narrEl.pause(); }catch(e){}
+    narrEl.onended=null; narrEl.onerror=null;
+    try{ narrEl.currentTime=0; }catch(e){}
+  }
+
   function hardStop(){
     speaking=false; queue=[];
     if(synth){ try{ synth.cancel(); }catch(e){} }
+    stopAudio();          // corta también la narración pregrabada de la escena anterior
     unduck();
+  }
+
+  // reproduce el .mp3 de narración pregrabada del nodo. Devuelve true si lo intenta (nodo mapeado y
+  // elemento disponible); false si no hay audio para este nodo (el llamador cae al TTS).
+  // Robustez: .play() devuelve promesa; si falla (archivo 404, formato, etc.) caemos al TTS y no
+  // dejamos la consola con errores graves ni al usuario sin narración.
+  function playAudio(scene, src){
+    if(!narrEl || !src) return false;
+    stopAudio();                       // cancela el audio de la escena previa (equivalente a hardStop del TTS)
+    narrEl.src=src;
+    try{ narrEl.currentTime=0; }catch(e){}   // siempre desde el inicio en cada escena
+    duck();                            // mismo ducking de la música que usa el TTS
+    narrEl.onended=function(){ unduck(); };
+    narrEl.onerror=function(){ unduck(); if(on) fallbackTTS(scene); };  // archivo ausente/ilegible → TTS
+    var p;
+    try{ p=narrEl.play(); }catch(e){ unduck(); if(on) fallbackTTS(scene); return true; }
+    if(p && typeof p.catch==='function'){
+      p.catch(function(){ unduck(); if(on) fallbackTTS(scene); });   // 404 / bloqueo → TTS, sin romper
+    }
+    return true;
+  }
+
+  // respaldo: narra la escena por TTS (Web Speech API) cuando no hay audio pregrabado o este falla.
+  function fallbackTTS(scene){
+    if(!on || !supported() || !scene) return;
+    if(synth){ try{ synth.cancel(); }catch(e){} }
+    queue=build(scene);
+    if(!queue.length) return;
+    setTimeout(function(){ if(on) runQueue(); }, 60);
   }
 
   // encola y reproduce las frases en orden; la pausa entre utterances da el ritmo natural
@@ -730,11 +791,17 @@ var NARRATOR=(function(){
     return q.filter(Boolean);
   }
 
-  function speakScene(scene){
-    lastScene=scene;
+  // speakScene(scene, id): narra la escena si el narrador está activo. Si el nodo (id) tiene una
+  // entrada en NARR_AUDIO, reproduce ese .mp3 pregrabado; si no, usa el TTS como respaldo.
+  // Siempre cancela la narración anterior (TTS y audio) antes de empezar la nueva escena.
+  function speakScene(scene, id){
+    lastScene=scene; lastId=(id!=null)?id:lastId;
     if(!on || !supported()) return;
-    // cancela la narración anterior antes de empezar la nueva escena
+    // cancela la narración anterior (TTS + audio pregrabado) antes de empezar la nueva escena
     hardStop();
+    var src=(typeof NARR_AUDIO!=='undefined' && lastId!=null) ? NARR_AUDIO[lastId] : null;
+    if(src && playAudio(scene, src)) return;   // hay audio pregrabado para este nodo
+    // sin audio pregrabado → TTS (comportamiento original)
     queue=build(scene);
     if(!queue.length) return;
     // algunos navegadores (Chrome) necesitan un pequeño respiro tras cancel() antes de speak()
@@ -745,8 +812,8 @@ var NARRATOR=(function(){
     if(!supported()) return false;
     on=!on;
     if(on){
-      if(!voiceReady) pickVoice();           // reintento por si las voces llegaron tarde
-      if(lastScene) speakScene(lastScene);   // arranca narrando la escena actual
+      if(!voiceReady) pickVoice();                 // reintento por si las voces llegaron tarde
+      if(lastScene) speakScene(lastScene, lastId); // arranca narrando la escena actual (audio o TTS)
     } else {
       hardStop();
     }
@@ -887,7 +954,7 @@ var ICONS={
 // renderCredits: pinta la pantalla de cierre (créditos flotantes + acciones con iconos).
 // Reutiliza #scene pero con la clase .credits-scene para un layout centrado; las acciones usan
 // transitionTo (misma transición con veil) para ir al minijuego (__game__ → GAME.open) o al inicio.
-function renderCredits(s){
+function renderCredits(s, id){
   var lineas=s.lineas.map(function(l){ return '<p class="'+l.clase+'">'+l.txt+'</p>'; }).join('');
   // enlace real al Instagram del autor (nueva pestaña, sin fuga de referrer, icono SVG inline).
   var ig='';
@@ -918,8 +985,8 @@ function renderCredits(s){
   hud.innerHTML='<span class="here">'+TRACK_LABEL[s.track]+'</span><span class="sep">·</span><span>Historia central</span>';
   progress.style.width='100%';
   window.scrollTo(0,0);
-  // narra las líneas de créditos si el narrador está activo
-  NARRATOR.speakScene(s);
+  // narra las líneas de créditos si el narrador está activo (audio pregrabado si el nodo está en NARR_AUDIO, si no TTS)
+  NARRATOR.speakScene(s, id);
   refreshRoutes();
 }
 
@@ -939,7 +1006,7 @@ function render(id, pushHist){
   // Reutiliza el motor (transitionTo/veil, fade-in, HUD, scrollTo) sin pasar por el layout
   // de párrafos+choices. No hay #scene .body p, así que la lectura por scroll no interviene aquí.
   if(s.creditos){
-    renderCredits(s);
+    renderCredits(s, id);
     return;
   }
   // construir contenido
@@ -971,7 +1038,8 @@ function render(id, pushHist){
   // asienta las cajas (B) en su estado inicial correcto tras pintar y reposicionar el scroll.
   updateBoxFocus();
   // narra la escena actual (cuerpo + opciones) si el narrador está activo; cancela la anterior
-  NARRATOR.speakScene(s);
+  // (audio pregrabado si el nodo está en NARR_AUDIO; si no, TTS como respaldo)
+  NARRATOR.speakScene(s, id);
   refreshRoutes();
 }
 // Viraje de color de la cortina por ruta destino (RGB como lista para rgba(var(--veil-tint),a)).
