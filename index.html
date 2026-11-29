@@ -314,8 +314,9 @@
   /* MINIJUEGO */
   #game{position:fixed; inset:0; z-index:120; display:none; align-items:center; justify-content:center; flex-direction:column; background:radial-gradient(120% 100% at 50% 30%, rgba(40,25,12,.6), rgba(8,6,4,.96)); backdrop-filter:blur(3px); padding:18px;}
   #game.on{display:flex;}
-  .gframe{position:relative; width:min(660px,94vw); border:1px solid rgba(201,135,47,.35); border-radius:14px; background:linear-gradient(180deg,#0e0b07,#0a0806); box-shadow:inset 0 0 40px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.4), 0 18px 48px rgba(0,0,0,.55), 0 0 40px rgba(201,135,47,.14); padding:16px;}
-  .gframe::before{content:""; position:absolute; top:7px; left:12px; width:46px; height:4px; border-radius:3px; background:rgba(201,135,47,.4); box-shadow:10px 0 0 rgba(107,122,82,.35), 20px 0 0 rgba(156,74,42,.35);}
+  .gframe{position:relative; width:min(660px,94vw); border:2px solid rgba(84,255,230,.28); border-radius:16px; background:linear-gradient(180deg,#0e0b12,#07060a); box-shadow:inset 0 0 44px rgba(0,0,0,.88), 0 0 0 1px rgba(0,0,0,.5), 0 18px 48px rgba(0,0,0,.6), 0 0 34px rgba(84,255,230,.14), 0 0 60px rgba(255,110,199,.08); padding:18px 16px;}
+  /* Luces de bisel de máquina recreativa (tres pilotos de neón) */
+  .gframe::before{content:""; position:absolute; top:8px; left:14px; width:44px; height:4px; border-radius:3px; background:rgba(84,255,230,.75); box-shadow:12px 0 0 rgba(255,176,74,.7), 24px 0 0 rgba(255,110,199,.7), 0 0 8px rgba(84,255,230,.6);}
   #gcv{display:block; width:100%; height:auto; border-radius:9px; background:#0a0806; border:1px solid rgba(0,0,0,.6); box-shadow:inset 0 0 24px rgba(0,0,0,.7);}
   .ghud{display:flex; justify-content:space-between; gap:8px; align-items:center; font-family:'Share Tech Mono',monospace; letter-spacing:.1em; color:var(--ambar); font-size:.92rem; margin:4px 2px 10px; text-transform:uppercase;}
   .ghud span span{color:var(--hueso); font-weight:600;}
@@ -1086,7 +1087,12 @@ var GAME=(function(){
   var W=cv.width,H=cv.height,raf=null,running=false,state='idle',last=0;
   var paddle,drops,parts,floats,score,combo,maxc,meter,spawnT,every,fall,level,left,right;
   var shake=0,flash=0,aqDisp=5,dust=[],sky=null,bruma=0,TYC={clean:'#7fd0b0',acid:'#b5612f',golden:'#e8c86a',filter:'#6b7a52'};
+  // Acentos de fósforo/neón para el homenaje arcade 80's (sin romper la paleta seca del páramo).
+  var NEON={cyan:'#54ffe6',amber:'#ffb04a',magenta:'#ff6ec7',green:'#9bff6a'};
+  var clock=0; // reloj global del módulo (parpadeo arcade, pulsos de neón, scanlines)
   function reset(){paddle={x:W/2,w:92,h:15,y:H-32};drops=[];parts=[];floats=[];score=0;combo=0;maxc=0;meter=5;spawnT=0;every=0.9;fall=120;level=1;left=right=false;shake=0;flash=0;aqDisp=5;initDust();sky=null;sync();}
+  // Puntuación con ceros a la izquierda tipo marcador arcade ("000420").
+  function pad(n,w){n=Math.max(0,n|0).toString();while(n.length<w)n='0'+n;return n;}
   function sync(){sE.textContent=score;cE.textContent=combo;mE.textContent=Math.max(0,meter);}
   function mult(){return combo>=18?4:combo>=10?3:combo>=5?2:1;}
   function spawn(){var r=Math.random(),t=r<0.04?'golden':r<0.08?'filter':r<0.34?'acid':'clean';drops.push({x:30+Math.random()*(W-60),y:-16,r:11,vy:fall+Math.random()*40+score*0.8,t:t});}
@@ -1102,46 +1108,57 @@ var GAME=(function(){
     return 'rgb('+r+','+g+','+b+')';}
   // Trazado de una gota (teardrop): cuerpo circular con punta superior.
   function teardropPath(x,y,r){cx.beginPath();cx.moveTo(x,y-r*1.55);cx.bezierCurveTo(x+r*0.9,y-r*0.7,x+r,y-r*0.1,x+r,y+r*0.1);cx.arc(x,y+r*0.15,r,-0.32,Math.PI+0.32,false);cx.bezierCurveTo(x-r,y-r*0.1,x-r*0.9,y-r*0.7,x,y-r*1.55);cx.closePath();}
-  // Dibuja una gota con volumen pseudo-3D (gradiente radial + highlight + halo + icono por tipo).
+  // Gota arcade 80's: teardrop con volumen (gradiente + highlight), ANILLO de neón de fósforo
+  // y un icono vectorial por tipo. Mantiene radio/física; solo cambia el dibujo.
   function drawDrop(x,y,r,t){
-    var base=TYC[t];
+    var base=TYC[t],neon=t==='clean'?NEON.cyan:t==='golden'?NEON.amber:t==='acid'?NEON.magenta:NEON.green;
+    var pulse=reduced?0.5:(0.5+0.5*Math.sin(clock*6+x*0.1)); // latido del neón
     cx.save();
-    // halo/sombra sutil del color del tipo
-    cx.shadowColor=base;cx.shadowBlur=reduced?6:12;
+    // halo de fósforo exterior (glow arcade)
+    cx.shadowColor=neon;cx.shadowBlur=reduced?6:(10+pulse*7);
     teardropPath(x,y,r);
     var g=cx.createRadialGradient(x-r*0.38,y-r*0.45,r*0.15,x,y+r*0.15,r*1.35);
-    g.addColorStop(0,lerpHex(base,0.55,true));
+    g.addColorStop(0,lerpHex(base,0.6,true));
     g.addColorStop(0.5,base);
-    g.addColorStop(1,lerpHex(base,0.45,false));
+    g.addColorStop(1,lerpHex(base,0.5,false));
     cx.fillStyle=g;cx.fill();
+    // anillo/contorno de neón (sello 80's)
+    cx.lineWidth=1.6;cx.strokeStyle=neon;cx.stroke();
     cx.shadowBlur=0;
-    // borde interior oscuro para redondez
-    cx.lineWidth=1;cx.strokeStyle=lerpHex(base,0.35,false);cx.stroke();
+    // segundo contorno interior tenue para redondez
+    cx.lineWidth=1;cx.strokeStyle=lerpHex(base,0.35,false);
+    teardropPath(x,y,r*0.82);cx.stroke();
     // highlight especular desplazado hacia la fuente de luz (arriba-izquierda)
-    cx.beginPath();cx.ellipse(x-r*0.34,y-r*0.42,r*0.3,r*0.44,-0.5,0,6.283);
-    cx.fillStyle='rgba(255,255,255,'+(reduced?0.3:0.45)+')';cx.fill();
+    cx.beginPath();cx.ellipse(x-r*0.34,y-r*0.42,r*0.28,r*0.42,-0.5,0,6.283);
+    cx.fillStyle='rgba(255,255,255,'+(reduced?0.3:0.5)+')';cx.fill();
     // icono interno por tipo
-    drawDropIcon(x,y,r,t,base);
+    drawDropIcon(x,y,r,t,neon);
     cx.restore();
   }
-  function drawDropIcon(x,y,r,t,base){
+  function drawDropIcon(x,y,r,t,neon){
     cx.save();cx.translate(x,y+r*0.1);
-    if(t==='golden'){ // estrella/brillo dorado
-      cx.strokeStyle='rgba(255,250,220,.9)';cx.lineWidth=1.4;cx.beginPath();
-      cx.moveTo(0,-r*0.6);cx.lineTo(0,r*0.6);cx.moveTo(-r*0.6,0);cx.lineTo(r*0.6,0);
-      cx.moveTo(-r*0.4,-r*0.4);cx.lineTo(r*0.4,r*0.4);cx.moveTo(r*0.4,-r*0.4);cx.lineTo(-r*0.4,r*0.4);cx.stroke();
-    } else if(t==='acid'){ // burbujas corrosivas
-      cx.fillStyle='rgba(30,16,8,.5)';
-      cx.beginPath();cx.arc(-r*0.25,-r*0.1,r*0.26,0,6.283);cx.fill();
-      cx.beginPath();cx.arc(r*0.28,r*0.18,r*0.18,0,6.283);cx.fill();
-      cx.beginPath();cx.arc(r*0.05,r*0.42,r*0.12,0,6.283);cx.fill();
-    } else if(t==='filter'){ // glifo de escudo/filtro
-      cx.strokeStyle='rgba(234,220,200,.92)';cx.lineWidth=1.3;cx.beginPath();
+    if(t==='golden'){ // ESTRELLA dorada de 4 puntas con brillo (tesoro)
+      cx.save();cx.shadowColor=neon;cx.shadowBlur=reduced?0:6;
+      cx.fillStyle='rgba(255,250,220,.95)';cx.beginPath();
+      var sp=r*0.62,si=r*0.22;
+      for(var s=0;s<8;s++){var an=-Math.PI/2+s*Math.PI/4,rad=(s%2===0)?sp:si;
+        var sx=Math.cos(an)*rad,sy=Math.sin(an)*rad;s===0?cx.moveTo(sx,sy):cx.lineTo(sx,sy);}
+      cx.closePath();cx.fill();cx.restore();
+    } else if(t==='acid'){ // CALAVERA/peligro corrosivo: burbujas + "X" de advertencia
+      cx.fillStyle='rgba(20,8,4,.6)';
+      cx.beginPath();cx.arc(-r*0.26,-r*0.08,r*0.24,0,6.283);cx.fill();
+      cx.beginPath();cx.arc(r*0.28,r*0.2,r*0.16,0,6.283);cx.fill();
+      cx.strokeStyle=neon;cx.lineWidth=1.6;cx.beginPath();
+      cx.moveTo(-r*0.34,-r*0.34);cx.lineTo(r*0.34,r*0.34);
+      cx.moveTo(r*0.34,-r*0.34);cx.lineTo(-r*0.34,r*0.34);cx.stroke();
+    } else if(t==='filter'){ // ESCUDO (glifo de protección/filtro)
+      cx.strokeStyle=neon;cx.lineWidth=1.5;cx.beginPath();
       cx.moveTo(0,-r*0.62);cx.lineTo(r*0.5,-r*0.32);cx.lineTo(r*0.5,r*0.18);cx.lineTo(0,r*0.6);
       cx.lineTo(-r*0.5,r*0.18);cx.lineTo(-r*0.5,-r*0.32);cx.closePath();cx.stroke();
-      cx.beginPath();cx.moveTo(-r*0.22,0);cx.lineTo(-r*0.03,r*0.24);cx.lineTo(r*0.26,-r*0.22);cx.stroke();
-    } else { // clean: ondas de agua
-      cx.strokeStyle='rgba(255,255,255,.55)';cx.lineWidth=1.2;
+      cx.strokeStyle='rgba(234,220,200,.95)';cx.beginPath();
+      cx.moveTo(-r*0.22,0);cx.lineTo(-r*0.03,r*0.24);cx.lineTo(r*0.26,-r*0.22);cx.stroke();
+    } else { // clean: ondas de agua concéntricas
+      cx.strokeStyle='rgba(255,255,255,.6)';cx.lineWidth=1.3;
       cx.beginPath();cx.arc(0,r*0.08,r*0.42,0.2,Math.PI-0.2);cx.stroke();
       cx.beginPath();cx.arc(0,-r*0.18,r*0.28,0.3,Math.PI-0.3);cx.stroke();
     }
@@ -1150,212 +1167,275 @@ var GAME=(function(){
   // Colector: artesa/depósito trazado SOLO con líneas en perspectiva axonométrica (oblicua).
   // La cara frontal-superior se apoya EXACTA sobre la franja de captura (x..x+w en py);
   // la profundidad se proyecta hacia arriba-atrás (dx,dy) sin mover la hitbox (paddle.w/h/y).
+  // NUEVA FORMA — CISTERNA-NAVE RECOLECTORA (homenaje a la base/cañón de Space Invaders, pero de agua):
+  // un casco trapezoidal con patas/struts, un PLATO PARABÓLICO de captación cuyo labio coincide EXACTO
+  // con la franja de colisión (x..x+w en py), gauge central de agua y cúpula de escudo de neón.
+  // Trazado vectorial de fósforo (líneas de neón + relleno pixelado tenue). Hitbox intacta: paddle.w/h/y.
   function drawCollector(px,py,w,h){
     var x=px-w/2,hasShield=meter>=5;
-    // ejes de fuga de la proyección oblicua (volumen visual, nunca colisión)
-    var dx=14,dy=-13;            // desplazamiento del plano trasero/superior
-    var amber='rgba(201,135,47,', hueso='rgba(232,220,200,';
-    // vértices de la franja de captura (cara frontal superior)
-    var fL={x:x,y:py}, fR={x:x+w,y:py};            // borde frontal (rim de captura)
-    var bL={x:x+dx,y:py+dy}, bR={x:x+w+dx,y:py+dy}; // borde trasero (en profundidad)
-    // base de la cara frontal (pared delantera baja hasta py+h)
-    var bottomL={x:x,y:py+h}, bottomR={x:x+w,y:py+h};
+    var cyan=NEON.cyan, amber=NEON.amber;
+    var fL=x, fR=x+w;                 // extremos exactos del labio de captura (rim de colisión en py)
+    var dip=py+8;                      // fondo del plato parabólico (dentro de la franja h)
+    var baseY=py+h;                    // base del casco (dentro de h)
     cx.save();
     cx.lineJoin='round';cx.lineCap='round';
-    // sombra proyectada muy tenue bajo la artesa
-    cx.fillStyle='rgba(0,0,0,.28)';cx.beginPath();cx.ellipse(px+dx*0.4,py+h+4,w*0.5,4,0,0,6.283);cx.fill();
-    // relleno MUY tenue del plano superior (no hueco del todo), sin protagonismo
-    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(fR.x,fR.y);cx.lineTo(bR.x,bR.y);cx.lineTo(bL.x,bL.y);cx.closePath();
-    var topFill=cx.createLinearGradient(0,py+dy,0,py);
-    topFill.addColorStop(0,'rgba(127,208,176,.10)');topFill.addColorStop(1,'rgba(201,135,47,.06)');
-    cx.fillStyle=topFill;cx.fill();
-    // relleno translúcido de la cara frontal (lámina de agua recogida, apenas sugerida)
-    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(fR.x,fR.y);cx.lineTo(bottomR.x,bottomR.y);cx.lineTo(bottomL.x,bottomL.y);cx.closePath();
-    var faceFill=cx.createLinearGradient(0,py,0,py+h);
-    faceFill.addColorStop(0,'rgba(127,208,176,.14)');faceFill.addColorStop(1,'rgba(60,120,110,.05)');
-    cx.fillStyle=faceFill;cx.fill();
-    // --- ARISTAS EN PERSPECTIVA (el protagonismo es la línea) ---
-    // halo ámbar sutil en las aristas
-    cx.shadowColor='rgba(201,135,47,.5)';cx.shadowBlur=reduced?3:7;
-    // aristas traseras (más tenues: están "más lejos")
-    cx.lineWidth=1;cx.strokeStyle=amber+'.45)';
-    cx.beginPath();cx.moveTo(bL.x,bL.y);cx.lineTo(bR.x,bR.y);cx.stroke();                 // rim trasero
-    cx.beginPath();cx.moveTo(bL.x,bL.y);cx.lineTo(bL.x,bL.y+h);cx.lineTo(bR.x,bR.y+h);cx.lineTo(bR.x,bR.y);cx.stroke(); // pared trasera
-    // líneas de fuga (conectan frente y fondo -> sensación de profundidad)
-    cx.strokeStyle=amber+'.6)';cx.lineWidth=1.1;
+    // sombra proyectada tenue bajo la nave
+    cx.fillStyle='rgba(0,0,0,.3)';cx.beginPath();cx.ellipse(px,baseY+5,w*0.5,4,0,0,6.283);cx.fill();
+    // --- CASCO/CISTERNA trapezoidal (cuerpo de la nave recolectora) ---
+    var hullTL=fL+w*0.16, hullTR=fR-w*0.16;
     cx.beginPath();
-    cx.moveTo(fL.x,fL.y);cx.lineTo(bL.x,bL.y);
-    cx.moveTo(fR.x,fR.y);cx.lineTo(bR.x,bR.y);
-    cx.moveTo(bottomL.x,bottomL.y);cx.lineTo(bL.x,bL.y+h);
-    cx.moveTo(bottomR.x,bottomR.y);cx.lineTo(bR.x,bR.y+h);
-    cx.stroke();
-    // cara frontal (pared delantera) y rim de captura, bien marcadas y claras
-    cx.strokeStyle=amber+'.9)';cx.lineWidth=1.6;
-    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(bottomL.x,bottomL.y);cx.lineTo(bottomR.x,bottomR.y);cx.lineTo(fR.x,fR.y);cx.stroke();
-    // rim/borde de captura iluminado en hueso (la franja exacta de colisión)
-    cx.strokeStyle=hueso+'.95)';cx.lineWidth=2;
-    cx.beginPath();cx.moveTo(fL.x,fL.y);cx.lineTo(fR.x,fR.y);cx.stroke();
+    cx.moveTo(fL,py+2);cx.lineTo(fR,py+2);              // ancho superior = franja de captura
+    cx.lineTo(hullTR,baseY);cx.lineTo(hullTL,baseY);    // se estrecha hacia la base (trapecio)
+    cx.closePath();
+    var hull=cx.createLinearGradient(0,py,0,baseY);
+    hull.addColorStop(0,'rgba(84,255,230,.18)');hull.addColorStop(1,'rgba(20,70,64,.10)');
+    cx.fillStyle=hull;cx.fill();
+    // --- PLATO PARABÓLICO de captación (la curva que "recoge el agua") ---
+    cx.beginPath();cx.moveTo(fL,py);
+    cx.quadraticCurveTo(px,dip+6,fR,py);                // labio del plato: arranca y termina EXACTO en py
+    var dish=cx.createLinearGradient(0,py,0,dip);
+    dish.addColorStop(0,'rgba(127,208,176,.22)');dish.addColorStop(1,'rgba(127,208,176,.06)');
+    cx.fillStyle=dish;cx.fill();
+    // lámina de agua recogida dentro del plato (sugerida)
+    cx.strokeStyle='rgba(127,208,176,.65)';cx.lineWidth=1;
+    cx.beginPath();cx.moveTo(fL+4,py+3);cx.quadraticCurveTo(px,dip+2,fR-4,py+3);cx.stroke();
+    // --- ARISTAS DE NEÓN (protagonista: la línea de fósforo) ---
+    cx.shadowColor=cyan;cx.shadowBlur=reduced?3:9;
+    // labio/plato de captura (la franja EXACTA de colisión), bien iluminado en cian
+    cx.strokeStyle=cyan;cx.lineWidth=2.2;
+    cx.beginPath();cx.moveTo(fL,py);cx.quadraticCurveTo(px,dip+6,fR,py);cx.stroke();
+    // casco en ámbar
+    cx.shadowColor=amber;cx.shadowBlur=reduced?3:7;
+    cx.strokeStyle=amber;cx.lineWidth=1.6;
+    cx.beginPath();cx.moveTo(fL,py+2);cx.lineTo(hullTL,baseY);cx.lineTo(hullTR,baseY);cx.lineTo(fR,py+2);cx.stroke();
     cx.shadowBlur=0;
-    // nervaduras internas: líneas de fuga del "suelo" del canal (refuerzan perspectiva)
-    cx.strokeStyle=amber+'.3)';cx.lineWidth=0.8;
+    // struts/patas de aterrizaje (dan carácter de nave arcade)
+    cx.strokeStyle='rgba(255,176,74,.7)';cx.lineWidth=1.3;
     cx.beginPath();
-    cx.moveTo(x+w*0.28,py);cx.lineTo(x+w*0.28+dx,py+dy);
-    cx.moveTo(x+w*0.5,py);cx.lineTo(x+w*0.5+dx,py+dy);
-    cx.moveTo(x+w*0.72,py);cx.lineTo(x+w*0.72+dx,py+dy);
+    cx.moveTo(hullTL+2,baseY);cx.lineTo(hullTL-4,baseY+5);
+    cx.moveTo(hullTR-2,baseY);cx.lineTo(hullTR+4,baseY+5);
     cx.stroke();
-    // nivel de agua recogida como una única línea brillante dentro del canal
-    var wl=py+2;cx.strokeStyle='rgba(127,208,176,.7)';cx.lineWidth=1;
-    cx.beginPath();cx.moveTo(fL.x+3,wl);cx.lineTo(fR.x-3,wl);cx.lineTo(bR.x-3,wl+dy);cx.lineTo(bL.x+3,wl+dy);cx.stroke();
-    // escudo (meter>=5): bóveda de líneas sobre el canal, coherente con el wireframe
-    if(hasShield){
-      cx.shadowColor='rgba(107,122,82,.55)';cx.shadowBlur=reduced?2:6;
-      cx.strokeStyle='rgba(107,122,82,.85)';cx.lineWidth=1.3;
-      cx.beginPath();cx.moveTo(fL.x-4,py-2);cx.quadraticCurveTo(px+dx*0.4,py-22,fR.x+4+dx,py-2+dy);cx.stroke(); // arco frontal
-      cx.strokeStyle='rgba(107,122,82,.45)';cx.lineWidth=1;
-      cx.beginPath();cx.moveTo(px,py-18);cx.lineTo(px+dx,py-18+dy);cx.stroke();                                 // nervio del arco
-      cx.shadowBlur=0;
-    }
+    // nervaduras verticales del casco (detalle pixelado/retro)
+    cx.strokeStyle='rgba(84,255,230,.28)';cx.lineWidth=0.8;
+    cx.beginPath();
+    cx.moveTo(px-w*0.18,py+3);cx.lineTo(px-w*0.10,baseY);
+    cx.moveTo(px,py+4);cx.lineTo(px,baseY);
+    cx.moveTo(px+w*0.18,py+3);cx.lineTo(px+w*0.10,baseY);
+    cx.stroke();
+    // núcleo/reactor central (luz de fósforo que late)
+    var core=reduced?0.6:(0.55+0.45*Math.sin(clock*5));
+    cx.save();cx.shadowColor=cyan;cx.shadowBlur=reduced?2:8;
+    cx.fillStyle='rgba(84,255,230,'+(0.35+core*0.5)+')';
+    cx.beginPath();cx.arc(px,py+h*0.62,2.6,0,6.283);cx.fill();cx.restore();
+    // --- ESCUDO (meter>=5): CÚPULA/DOMO de energía de neón sobre la nave ---
+    if(hasShield)drawShieldDome(px,py,w);
+    cx.restore();
+  }
+  // Domo de escudo: barrera de energía de neón (anillo + cúpula) con parpadeo arcade.
+  function drawShieldDome(px,py,w){
+    var ph=reduced?0.7:(0.5+0.5*Math.sin(clock*7));     // parpadeo del domo
+    var rx=w*0.62, ry=34;                               // semiejes de la cúpula
+    cx.save();
+    cx.shadowColor=NEON.green;cx.shadowBlur=reduced?3:(6+ph*8);
+    // cúpula principal (semielipse sobre la nave)
+    cx.strokeStyle='rgba(155,255,106,'+(0.55+ph*0.4)+')';cx.lineWidth=1.8;
+    cx.beginPath();cx.ellipse(px,py+2,rx,ry,0,Math.PI,2*Math.PI);cx.stroke();
+    // anillo de base del escudo (plano de la barrera)
+    cx.strokeStyle='rgba(155,255,106,'+(0.3+ph*0.25)+')';cx.lineWidth=1;
+    cx.beginPath();cx.ellipse(px,py+2,rx,ry*0.28,0,0,6.283);cx.stroke();
+    // nervios de energía (meridianos del domo)
+    if(!reduced){cx.strokeStyle='rgba(155,255,106,'+(0.18+ph*0.2)+')';cx.lineWidth=0.8;
+      cx.beginPath();
+      cx.ellipse(px,py+2,rx*0.55,ry,0,Math.PI,2*Math.PI);
+      cx.moveTo(px,py+2-ry);cx.lineTo(px,py+2);
+      cx.stroke();}
     cx.restore();
   }
   // Depósito/tanque lateral que indica el nivel de acuífero (0..5).
+  // Medidor de acuífero estilo arcade: 5 celdas segmentadas de neón (como barra de vidas 80's).
   function drawTank(){
-    var tw=16,th=96,tx=W-tw-12,ty=24,frac=Math.max(0,Math.min(1,aqDisp/5));
+    var tw=16,th=96,tx=W-tw-12,ty=24,cells=5,gap=2,ch=(th-gap*(cells-1))/cells;
+    var lit=Math.max(0,Math.min(cells,aqDisp));
     cx.save();
-    cx.fillStyle='rgba(12,9,6,.6)';rr(tx,ty,tw,th,5);cx.fill();
-    cx.lineWidth=1.3;cx.strokeStyle='rgba(201,135,47,.7)';cx.stroke();
-    var fh=(th-6)*frac,fy=ty+3+(th-6-fh);
-    cx.save();rr(tx+2,ty+2,tw-4,th-4,4);cx.clip();
-    var col=frac>0.5?'#7fd0b0':frac>0.25?'#e8c86a':'#b5612f';
-    var g=cx.createLinearGradient(0,fy,0,ty+th);g.addColorStop(0,lerpHex(col,0.25,true));g.addColorStop(1,lerpHex(col,0.25,false));
-    cx.fillStyle=g;cx.fillRect(tx+2,fy,tw-4,fh+4);
-    cx.fillStyle='rgba(255,255,255,.35)';cx.fillRect(tx+3,fy,tw-6,1.5);
-    cx.restore();
-    cx.fillStyle='#9a886a';cx.font="11px 'Share Tech Mono',monospace";cx.textAlign='center';cx.fillText('ACU',tx+tw/2,ty-6);
+    cx.font="11px 'Share Tech Mono',monospace";cx.textAlign='center';cx.textBaseline='alphabetic';
+    cx.fillStyle=NEON.cyan;cx.fillText('H2O',tx+tw/2,ty-6);
+    for(var i=0;i<cells;i++){
+      var cy=ty+th-(i+1)*ch-i*gap, on=lit>i;
+      var col=i<1?NEON.magenta:i<2?NEON.amber:NEON.cyan; // celdas bajas en rojo-magenta (peligro)
+      cx.save();rr(tx,cy,tw,ch,3);
+      cx.fillStyle=on?'rgba(84,255,230,.10)':'rgba(10,8,6,.5)';cx.fill();
+      if(on){cx.shadowColor=col;cx.shadowBlur=reduced?2:7;cx.fillStyle=col;rr(tx+2,cy+2,tw-4,ch-4,2);cx.fill();}
+      cx.shadowBlur=0;cx.lineWidth=1;cx.strokeStyle=on?col:'rgba(120,110,90,.45)';rr(tx,cy,tw,ch,3);cx.stroke();
+      cx.restore();
+    }
     cx.restore();
   }
-  // Fondo por capas: cielo de ceniza (cacheado), cordillera lejana y bruma seca. Sin lluvia.
+  // FONDO 80's SYNTHWAVE/OUTRUN del páramo seco: cielo degradado (cacheado), sol/luna de fósforo bajando,
+  // rejilla de perspectiva que corre al horizonte, siluetas de montañas/central/frailejones/antenas en neón.
+  // Generado 100% por código (sin imagen). Ligero: la rejilla son líneas rectas; cielo cacheado.
+  var HZ=0.52; // horizonte (fracción de H)
   function drawBackground(dt){
-    if(!sky){sky=cx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#17120c');sky.addColorStop(0.42,'#241910');sky.addColorStop(0.72,'#39230f');sky.addColorStop(1,'#2a1a0e');}
-    cx.fillStyle=sky;cx.fillRect(0,0,W,H);
-    // sol/halo ámbar tenue del futuro cercano seco
-    var sun=cx.createRadialGradient(W*0.74,H*0.3,8,W*0.74,H*0.3,160);
-    sun.addColorStop(0,'rgba(201,135,47,.28)');sun.addColorStop(1,'rgba(201,135,47,0)');
-    cx.fillStyle=sun;cx.fillRect(0,0,W,H);
-    // cordillera/estructuras lejanas (capa de profundidad)
-    cx.fillStyle='rgba(60,42,26,.55)';cx.beginPath();cx.moveTo(0,H*0.58);
-    for(var mx=0;mx<=W;mx+=48)cx.lineTo(mx,H*0.58-Math.sin(mx*0.015+1)*26-14);
-    cx.lineTo(W,H);cx.lineTo(0,H);cx.fill();
-    // Central PÁRAMO-OMEGA en el horizonte: torre + antenas, silueta en líneas (coherente con el colector)
-    var hz0=H*0.58;
-    cx.save();cx.lineCap='round';cx.lineJoin='round';
-    cx.strokeStyle='rgba(60,42,26,.85)';cx.fillStyle='rgba(28,20,12,.6)';cx.lineWidth=1.2;
-    // torre principal de la central
-    var tbx=W*0.2,tby=hz0-6;
-    cx.fillRect(tbx-7,tby-40,14,40);cx.strokeRect(tbx-7,tby-40,14,40);
-    cx.beginPath();cx.moveTo(tbx-7,tby-40);cx.lineTo(tbx,tby-54);cx.lineTo(tbx+7,tby-40);cx.stroke(); // remate
-    cx.beginPath();cx.moveTo(tbx,tby-54);cx.lineTo(tbx,tby-66);cx.stroke();                            // mástil
-    cx.beginPath();cx.arc(tbx,tby-66,1.6,0,6.283);cx.fillStyle='rgba(201,135,47,.9)';cx.fill();        // baliza ámbar
-    // antenas/torres de celosía a la derecha
-    cx.strokeStyle='rgba(60,42,26,.7)';cx.lineWidth=1;
-    [[W*0.82,34],[W*0.9,24]].forEach(function(a){var ax=a[0],ah=a[1];
-      cx.beginPath();cx.moveTo(ax-5,hz0);cx.lineTo(ax,hz0-ah);cx.lineTo(ax+5,hz0);cx.stroke();
-      cx.beginPath();cx.moveTo(ax,hz0-ah);cx.lineTo(ax,hz0-ah-8);cx.stroke();
-      cx.beginPath();cx.moveTo(ax-3,hz0-ah*0.5);cx.lineTo(ax+3,hz0-ah*0.5);cx.stroke();});
+    bruma+=dt;clock+=dt;
+    var hz0=H*HZ;
+    // cielo synthwave cacheado (magenta->índigo->seco)
+    if(!sky){sky=cx.createLinearGradient(0,0,0,hz0);
+      sky.addColorStop(0,'#1a0f1e');sky.addColorStop(0.45,'#2a1630');sky.addColorStop(0.8,'#51233a');sky.addColorStop(1,'#7a3a34');}
+    cx.fillStyle=sky;cx.fillRect(0,0,W,hz0);
+    // suelo oscuro bajo el horizonte
+    var gnd=cx.createLinearGradient(0,hz0,0,H);
+    gnd.addColorStop(0,'#1b0f16');gnd.addColorStop(1,'#0a0806');
+    cx.fillStyle=gnd;cx.fillRect(0,hz0,W,H-hz0);
+    // SOL/LUNA de fósforo bajando al horizonte, con bandas (icono synthwave)
+    var sx=W*0.5,sy=hz0-6,sr=58;
+    var sun=cx.createLinearGradient(0,sy-sr,0,sy+sr);
+    sun.addColorStop(0,'#ffd36a');sun.addColorStop(0.55,'#ff8a4a');sun.addColorStop(1,'#ff4f7e');
+    cx.save();cx.beginPath();cx.arc(sx,sy,sr,Math.PI,2*Math.PI);cx.closePath();cx.clip();
+    cx.fillStyle=sun;cx.fillRect(sx-sr,sy-sr,sr*2,sr*2);
+    // bandas horizontales que recortan el sol (clásico outrun)
+    cx.fillStyle='rgba(26,15,30,.9)';
+    for(var b=0;b<6;b++){var by=sy-sr*0.05+b*7;cx.fillRect(sx-sr,by,sr*2,Math.max(1,3-b*0.4));}
     cx.restore();
-    // ladera cercana verdosa reseca
-    cx.fillStyle='rgba(107,122,82,.22)';cx.beginPath();cx.moveTo(0,H*0.74);
-    for(var nx=0;nx<=W;nx+=40)cx.lineTo(nx,H*0.74-Math.sin(nx*0.02)*16-8);
-    cx.lineTo(W,H);cx.lineTo(0,H);cx.fill();
-    // grietas de tierra seca sobre la ladera (líneas finas, sin recargar)
-    cx.save();cx.strokeStyle='rgba(40,28,16,.5)';cx.lineWidth=0.9;
-    var cry=H*0.82;
-    cx.beginPath();cx.moveTo(W*0.1,cry);cx.lineTo(W*0.24,cry+6);cx.lineTo(W*0.3,cry+2);cx.moveTo(W*0.24,cry+6);cx.lineTo(W*0.27,cry+16);cx.stroke();
-    cx.beginPath();cx.moveTo(W*0.55,cry+10);cx.lineTo(W*0.7,cry+4);cx.lineTo(W*0.84,cry+12);cx.moveTo(W*0.7,cry+4);cx.lineTo(W*0.72,cry-6);cx.stroke();
+    cx.save();cx.shadowColor='#ff8a4a';cx.shadowBlur=reduced?6:18;
+    cx.strokeStyle='rgba(255,170,90,.5)';cx.lineWidth=1.2;
+    cx.beginPath();cx.arc(sx,sy,sr,Math.PI,2*Math.PI);cx.stroke();cx.restore();
+    // SILUETAS de cordillera + central PÁRAMO-OMEGA + antenas, en neón sobre el horizonte
+    cx.save();cx.lineJoin='round';cx.lineCap='round';
+    // cordillera lejana (relleno oscuro para tapar borde del sol)
+    cx.fillStyle='#160c16';cx.beginPath();cx.moveTo(0,hz0);
+    for(var mx=0;mx<=W;mx+=48)cx.lineTo(mx,hz0-Math.abs(Math.sin(mx*0.013+1))*30-6);
+    cx.lineTo(W,hz0);cx.closePath();cx.fill();
+    cx.shadowColor=NEON.magenta;cx.shadowBlur=reduced?0:6;
+    cx.strokeStyle='rgba(255,110,199,.45)';cx.lineWidth=1;cx.beginPath();cx.moveTo(0,hz0);
+    for(var mx2=0;mx2<=W;mx2+=48)cx.lineTo(mx2,hz0-Math.abs(Math.sin(mx2*0.013+1))*30-6);
+    cx.stroke();cx.shadowBlur=0;
+    // central: torre + baliza
+    var tbx=W*0.18,tby=hz0;
+    cx.strokeStyle='rgba(84,255,230,.5)';cx.lineWidth=1.2;
+    cx.strokeRect(tbx-7,tby-40,14,40);
+    cx.beginPath();cx.moveTo(tbx-7,tby-40);cx.lineTo(tbx,tby-54);cx.lineTo(tbx+7,tby-40);cx.moveTo(tbx,tby-54);cx.lineTo(tbx,tby-66);cx.stroke();
+    var bl=reduced?0.8:(0.5+0.5*Math.sin(clock*4));
+    cx.save();cx.shadowColor=NEON.amber;cx.shadowBlur=reduced?0:8;cx.fillStyle='rgba(255,176,74,'+(0.5+bl*0.5)+')';
+    cx.beginPath();cx.arc(tbx,tby-66,2,0,6.283);cx.fill();cx.restore();
+    // antenas de celosía a la derecha
+    cx.strokeStyle='rgba(84,255,230,.4)';cx.lineWidth=1;
+    [[W*0.84,34],[W*0.92,24]].forEach(function(a){var ax=a[0],ah=a[1];
+      cx.beginPath();cx.moveTo(ax-5,hz0);cx.lineTo(ax,hz0-ah);cx.lineTo(ax+5,hz0);cx.moveTo(ax,hz0-ah);cx.lineTo(ax,hz0-ah-8);
+      cx.moveTo(ax-3,hz0-ah*0.5);cx.lineTo(ax+3,hz0-ah*0.5);cx.stroke();});
+    // frailejones secos como siluetas de neón sobre el horizonte
+    [[W*0.3,13],[W*0.62,10],[W*0.72,12]].forEach(function(f){var fx=f[0],fh=f[1];
+      cx.strokeStyle='rgba(155,255,106,.4)';cx.lineWidth=1.6;
+      cx.beginPath();cx.moveTo(fx,hz0);cx.lineTo(fx,hz0-fh);cx.stroke();
+      cx.lineWidth=1;for(var a2=0;a2<5;a2++){var an=-Math.PI/2+(a2-2)*0.55;
+        cx.beginPath();cx.moveTo(fx,hz0-fh);cx.lineTo(fx+Math.cos(an)*6,hz0-fh+Math.sin(an)*6);cx.stroke();}});
     cx.restore();
-    // frailejones secos: siluetas de línea (tallo + roseta) salpicadas en la ladera
-    cx.save();cx.lineCap='round';
-    [[W*0.12,H*0.8,12],[W*0.38,H*0.86,15],[W*0.66,H*0.82,11],[W*0.88,H*0.88,14]].forEach(function(f){
-      var fx=f[0],fy=f[1],fh=f[2];
-      cx.strokeStyle='rgba(107,122,82,.5)';cx.lineWidth=2;
-      cx.beginPath();cx.moveTo(fx,fy);cx.lineTo(fx,fy-fh);cx.stroke();          // tallo
-      cx.strokeStyle='rgba(107,122,82,.6)';cx.lineWidth=1;                      // roseta de hojas
-      for(var a2=0;a2<6;a2++){var an=-Math.PI/2+(a2-2.5)*0.5;
-        cx.beginPath();cx.moveTo(fx,fy-fh);cx.lineTo(fx+Math.cos(an)*6,fy-fh+Math.sin(an)*6);cx.stroke();}
-    });
-    cx.restore();
-    // insinuación del ACUÍFERO subterráneo: arco tenue bajo la ladera (línea de agua oculta)
-    cx.save();cx.strokeStyle='rgba(127,208,176,.12)';cx.lineWidth=1.4;
-    cx.beginPath();cx.moveTo(0,H*0.95);cx.quadraticCurveTo(W*0.5,H*0.88,W,H*0.95);cx.stroke();
-    cx.restore();
-    // bruma/polvo suspendido
-    bruma+=dt;
-    var hz=cx.createLinearGradient(0,H*0.55,0,H);hz.addColorStop(0,'rgba(201,169,120,0)');hz.addColorStop(1,'rgba(201,169,120,.07)');
-    cx.fillStyle=hz;cx.fillRect(0,H*0.55,W,H*0.45);
-    // ráfaga de viento: factor global lento que acelera/afloja la deriva (aire cargado)
-    var gust=reduced?1:(1+0.55*Math.sin(bruma*0.6)+0.25*Math.sin(bruma*1.7+1.3));
-    // veta de polvo más densa cruzando la escena (banda difusa en deriva)
-    if(!reduced){var vx=((bruma*42)%(W+260))-130,vy=H*0.4+Math.sin(bruma*0.5)*40;
-      var veil=cx.createRadialGradient(vx,vy,8,vx,vy,150);
-      veil.addColorStop(0,'rgba(201,169,120,.09)');veil.addColorStop(1,'rgba(201,169,120,0)');
-      cx.fillStyle=veil;cx.fillRect(0,0,W,H);}
-    // partículas de polvo (deriva irregular + remolino + opacidad que respira; se reciclan)
+    // --- REJILLA DE PERSPECTIVA que corre al horizonte (synthwave grid) ---
+    cx.save();
+    cx.shadowColor=NEON.cyan;cx.shadowBlur=reduced?0:5;
+    cx.strokeStyle='rgba(84,255,230,.35)';cx.lineWidth=1;
+    // líneas verticales que convergen en el punto de fuga (sx,hz0)
+    for(var vxi=-10;vxi<=10;vxi++){
+      var fxg=W*0.5+vxi*(W*0.5/10);
+      cx.beginPath();cx.moveTo(sx,hz0);cx.lineTo(fxg,H);cx.stroke();
+    }
+    // líneas horizontales que se alejan (más juntas hacia el horizonte); deriva animada = "avance"
+    var scroll=reduced?0:((bruma*0.35)%1);
+    for(var gi=0;gi<=12;gi++){
+      var tt=(gi+scroll)/12;              // 0 lejos .. 1 cerca
+      var gy=hz0+(H-hz0)*(tt*tt);         // espaciado cuadrático (perspectiva)
+      if(gy<=hz0+0.5)continue;
+      cx.globalAlpha=0.15+0.4*tt;
+      cx.beginPath();cx.moveTo(0,gy);cx.lineTo(W,gy);cx.stroke();
+    }
+    cx.globalAlpha=1;cx.restore();
+    // insinuación del ACUÍFERO: arco tenue de agua bajo la rejilla
+    cx.save();cx.strokeStyle='rgba(127,208,176,.14)';cx.lineWidth=1.4;
+    cx.beginPath();cx.moveTo(0,H*0.95);cx.quadraticCurveTo(W*0.5,H*0.88,W,H*0.95);cx.stroke();cx.restore();
+    // polvo sutil del páramo (se conserva, reciclado; muy pocas partículas)
+    var gust=reduced?1:(1+0.4*Math.sin(bruma*0.6));
     for(var i=0;i<dust.length;i++){var p=dust[i];
-      p.x+=p.vx*gust*dt;
-      p.y+=(p.amp*Math.sin(bruma*p.ps+p.ph))*dt;   // deriva vertical sinusoidal (remolino sutil)
+      p.x+=p.vx*gust*dt;p.y+=(p.amp*Math.sin(bruma*p.ps+p.ph))*dt;
       if(p.x>W+6){p.x=-6;p.y=Math.random()*H;}
       if(p.y<-6)p.y=H+6;else if(p.y>H+6)p.y=-6;
-      var pa=p.a0*(0.5+0.5*Math.abs(Math.sin(bruma*(0.6+p.ps)+p.ph)))*(reduced?1:gust*0.9+0.3);
-      cx.globalAlpha=Math.min(0.28,pa);cx.fillStyle=p.dense?'#c7ac82':'#d8c29a';
+      var pa=p.a0*(0.5+0.5*Math.abs(Math.sin(bruma*(0.6+p.ps)+p.ph)));
+      cx.globalAlpha=Math.min(0.2,pa);cx.fillStyle=p.dense?'#c7ac82':'#d8c29a';
       cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.283);cx.fill();}
     cx.globalAlpha=1;
-    // viñeta que respira: oscurece bordes de forma opresiva y leve (muy barato)
-    if(!reduced){var vig=0.16+0.08*Math.sin(bruma*0.4);
-      var vg=cx.createRadialGradient(W*0.5,H*0.52,H*0.3,W*0.5,H*0.52,H*0.85);
-      vg.addColorStop(0,'rgba(10,7,4,0)');vg.addColorStop(1,'rgba(10,7,4,'+vig.toFixed(3)+')');
-      cx.fillStyle=vg;cx.fillRect(0,0,W,H);}
+    // viñeta CRT (curva, oscurece bordes); estática bajo reduced-motion
+    var vig=reduced?0.2:(0.18+0.06*Math.sin(bruma*0.4));
+    var vg=cx.createRadialGradient(W*0.5,H*0.5,H*0.32,W*0.5,H*0.5,H*0.82);
+    vg.addColorStop(0,'rgba(6,4,8,0)');vg.addColorStop(1,'rgba(6,4,8,'+vig.toFixed(3)+')');
+    cx.fillStyle=vg;cx.fillRect(0,0,W,H);
   }
+  // SCANLINES/CRT sobre todo el frame (sello 80's). Sutil; bajo reduced-motion queda estático y más tenue.
+  function drawScanlines(){
+    cx.save();
+    cx.globalAlpha=reduced?0.05:0.08;cx.fillStyle='#000';
+    for(var y=0;y<H;y+=3)cx.fillRect(0,y,W,1);
+    // barrido de brillo CRT que recorre la pantalla (desactivado en reduced)
+    if(!reduced){var by=((clock*90)%(H+60))-30;
+      var g=cx.createLinearGradient(0,by-30,0,by+30);
+      g.addColorStop(0,'rgba(84,255,230,0)');g.addColorStop(0.5,'rgba(84,255,230,.05)');g.addColorStop(1,'rgba(84,255,230,0)');
+      cx.globalAlpha=1;cx.fillStyle=g;cx.fillRect(0,by-30,W,60);}
+    cx.restore();
+  }
+  // Texto con glow de neón arcade (helper de las pantallas).
+  function neonText(txt,x,y,font,color,glow){
+    cx.save();cx.font=font;cx.textAlign='center';
+    if(!reduced&&glow){cx.shadowColor=color;cx.shadowBlur=glow;}
+    cx.fillStyle=color;cx.fillText(txt,x,y);cx.restore();
+  }
+  // Pantalla de ATRACCIÓN (idle): marquesina arcade "INSERT COIN / PULSA ESPACIO".
   function idle(){
-    drawBackground(0);
-    cx.save();cx.fillStyle='rgba(8,6,4,.55)';cx.fillRect(0,0,W,H);cx.restore();
-    cx.textAlign='center';
-    cx.fillStyle='#9a886a';cx.font="13px 'Share Tech Mono',monospace";cx.fillText('GUARDIÁN DEL ACUÍFERO',W/2,44);
-    cx.fillStyle='#e8dcc8';cx.font="46px 'Anton',sans-serif";cx.fillText('LA ÚLTIMA GOTA',W/2,92);
-    // frase de SENTIDO (cierre de la experiencia, cuidado del agua)
-    cx.fillStyle='#c9a978';cx.font="italic 16px 'Spectral',serif";
-    cx.fillText('Lo que recojas hoy será el páramo de mañana.',W/2,122);
+    drawBackground(0.016);
+    cx.save();cx.fillStyle='rgba(8,6,12,.55)';cx.fillRect(0,0,W,H);cx.restore();
+    neonText('GUARDIÁN DEL ACUÍFERO',W/2,44,"14px 'Share Tech Mono',monospace",NEON.cyan,8);
+    neonText('LA ÚLTIMA GOTA',W/2,94,"46px 'Anton',sans-serif",NEON.amber,reduced?0:14);
+    cx.save();cx.fillStyle='#e8dcc8';cx.font="italic 16px 'Spectral',serif";cx.textAlign='center';
+    cx.fillText('Lo que recojas hoy será el páramo de mañana.',W/2,122);cx.restore();
     // leyenda con las gotas elaboradas como muestra
-    cx.textAlign='left';var ly=168,lx=W/2-138;
-    [['clean','Limpia · suma agua'],['golden','Dorada · +5 y multiplica'],['acid','Ácida · drena el acuífero'],['filter','Filtro · escudo / +1']].forEach(function(it){
+    cx.save();var ly=170,lx=W/2-140;
+    [['clean','LIMPIA · suma agua'],['golden','DORADA · +5 y multiplica'],['acid','ÁCIDA · drena el acuífero'],['filter','FILTRO · escudo / +1']].forEach(function(it){
       drawDrop(lx,ly-5,11,it[0]);
-      cx.fillStyle='#e8dcc8';cx.font="16px 'Share Tech Mono',monospace";cx.textAlign='left';cx.fillText(it[1],lx+26,ly);
-      ly+=42;
-    });
-    cx.textAlign='center';
-    cx.fillStyle='#c9872f';cx.font="24px 'Oswald',sans-serif";cx.fillText('▶  PULSA ESPACIO',W/2,H-56);
-    cx.fillStyle='#9a886a';cx.font="14px 'Share Tech Mono',monospace";cx.fillText('◀ ▶ mover  ·  toca para empezar',W/2,H-30);
-    cx.textAlign='left';
+      cx.fillStyle='#e8dcc8';cx.font="15px 'Share Tech Mono',monospace";cx.textAlign='left';cx.fillText(it[1],lx+26,ly);
+      ly+=40;
+    });cx.restore();
+    // "PULSA ESPACIO / TOCA PARA JUGAR" parpadeante (marquesina arcade)
+    var blink=reduced?true:(Math.sin(clock*6)>-0.2);
+    if(blink)neonText('▶  PULSA ESPACIO / TOCA PARA JUGAR',W/2,H-54,"22px 'Oswald',sans-serif",NEON.green,reduced?0:12);
+    neonText('◀ ▶  mover  ·  arrastra sobre la pantalla',W/2,H-28,"13px 'Share Tech Mono',monospace","#9a886a",0);
+    drawScanlines();
   }
-  function over(){running=false;if(raf)cancelAnimationFrame(raf);raf=null;
+  // Pantalla de GAME OVER arcade. IMPORTANTE: fija state='over' para que el reinicio funcione.
+  function over(dt){
+    state='over'; // <- FIX reinicio: salir de 'play' habilita start() en key()/clk()/touch del canvas
     var win=score>=20;
-    cx.fillStyle='rgba(8,6,4,.9)';cx.fillRect(0,0,W,H);
-    cx.textAlign='center';
-    cx.fillStyle='#9a886a';cx.font="13px 'Share Tech Mono',monospace";cx.fillText('FIN DE LA TRAVESÍA',W/2,H/2-96);
-    cx.fillStyle=win?'#7fd0b0':'#b5612f';cx.font="40px 'Anton',sans-serif";
-    cx.fillText(win?'EL ACUÍFERO RESISTE':'EL PÁRAMO SE SECA',W/2,H/2-50);
-    // resumen con jerarquía
-    cx.fillStyle='#e8dcc8';cx.font="22px 'Oswald',sans-serif";
-    cx.fillText('Agua recogida: '+score,W/2,H/2-6);
-    cx.fillStyle='#c9a978';cx.font="16px 'Share Tech Mono',monospace";
-    cx.fillText('Combo máx '+maxc+'   ·   Nivel '+level,W/2,H/2+24);
-    // lectura final (sentido)
-    cx.fillStyle='#9a886a';cx.font="italic 15px 'Spectral',serif";
-    cx.fillText(win?'Cuidaste la última reserva. El páramo sigue respirando.':'El agua se escapó entre las manos. Queda intentarlo de nuevo.',W/2,H/2+58);
-    cx.fillStyle='#c9872f';cx.font="18px 'Oswald',sans-serif";
-    cx.fillText('Espacio / toque para reintentar',W/2,H/2+96);
-    cx.textAlign='left';
+    drawBackground(dt||0.016);
+    cx.save();cx.fillStyle='rgba(6,4,10,.82)';cx.fillRect(0,0,W,H);cx.restore();
+    neonText('FIN DE LA TRAVESÍA',W/2,H/2-104,"13px 'Share Tech Mono',monospace",NEON.cyan,6);
+    // "GAME OVER" clásico + lectura temática
+    neonText('GAME OVER',W/2,H/2-58,"52px 'Anton',sans-serif",win?NEON.cyan:NEON.magenta,reduced?0:16);
+    neonText(win?'EL ACUÍFERO RESISTE':'EL PÁRAMO SE SECA',W/2,H/2-20,"22px 'Oswald',sans-serif",win?'#7fd0b0':'#b5612f',0);
+    // marcador arcade con ceros a la izquierda
+    neonText('AGUA  '+pad(score,6),W/2,H/2+20,"24px 'Share Tech Mono',monospace",NEON.amber,reduced?0:8);
+    cx.save();cx.fillStyle='#c9a978';cx.font="15px 'Share Tech Mono',monospace";cx.textAlign='center';
+    cx.fillText('COMBO MÁX '+pad(maxc,3)+'   ·   NIVEL '+pad(level,2),W/2,H/2+46);
+    cx.fillStyle='#9a886a';cx.font="italic 14px 'Spectral',serif";
+    cx.fillText(win?'Cuidaste la última reserva. El páramo sigue respirando.':'El agua se escapó entre las manos. Queda intentarlo de nuevo.',W/2,H/2+74);cx.restore();
+    var blink=reduced?true:(Math.sin(clock*6)>-0.2);
+    if(blink)neonText('PULSA ESPACIO / TOCA PARA REINTENTAR',W/2,H/2+108,"18px 'Oswald',sans-serif",NEON.green,reduced?0:10);
+    drawScanlines();
   }
-  function start(){reset();state='play';running=true;if(raf)cancelAnimationFrame(raf);last=performance.now();loop();}
-  function loop(){raf=requestAnimationFrame(loop);var now=performance.now(),dt=Math.min(0.05,(now-last)/1000);last=now;
+  // start(): arranca una partida. NO reinicia el rAF (el bucle corre de forma continua mientras
+  // el overlay está abierto, dibujando idle/over/play según 'state'). Así el reinicio es inmediato.
+  function start(){reset();state='play';}
+  // Bucle único: mientras running, pinta la pantalla que corresponda al estado actual.
+  function loop(){
+    if(!running)return;
+    raf=requestAnimationFrame(loop);
+    var now=performance.now(),dt=Math.min(0.05,(now-last)/1000);last=now;
+    if(state==='idle'){idle();return;}
+    if(state==='over'){over(dt);return;}
+    // --- state==='play': física + dibujo ---
     if(left)paddle.x-=360*dt;if(right)paddle.x+=360*dt;paddle.x=Math.max(paddle.w/2,Math.min(W-paddle.w/2,paddle.x));
     spawnT+=dt;if(spawnT>=every){spawnT=0;spawn();}
     // --- CAPA DE DIBUJO: fondo + screen-shake sutil (decae). No afecta a la física. ---
@@ -1378,19 +1458,39 @@ var GAME=(function(){
     cx.restore();
     // indicador de acuífero (tanque lateral) suavizado hacia meter
     aqDisp+=(meter-aqDisp)*Math.min(1,dt*8);drawTank();
-    // multiplicador
-    if(mult()>1){cx.fillStyle='#e8c86a';cx.font="20px 'Oswald',sans-serif";cx.textAlign='left';cx.fillText('×'+mult(),14,28);}
+    // HUD arcade: marcador con ceros a la izquierda + multiplicador de fósforo
+    cx.save();cx.textAlign='left';
+    if(!reduced){cx.shadowColor=NEON.cyan;cx.shadowBlur=6;}
+    cx.fillStyle=NEON.cyan;cx.font="22px 'Share Tech Mono',monospace";cx.fillText('AGUA '+pad(score,6),12,30);
+    cx.shadowBlur=0;
+    if(mult()>1){if(!reduced){cx.shadowColor=NEON.amber;cx.shadowBlur=8;}cx.fillStyle=NEON.amber;cx.font="20px 'Oswald',sans-serif";cx.fillText('×'+mult(),12,54);}
+    cx.restore();
     // flash rojo breve al capturar ácida (decae)
     if(flash>0.01){cx.globalAlpha=flash*0.35;cx.fillStyle='#9c4a2a';cx.fillRect(0,0,W,H);cx.globalAlpha=1;flash*=reduced?0.7:0.82;}
+    // scanlines/CRT sobre el frame de juego (sello 80's)
+    drawScanlines();
   }
   function key(e){if(!ov.classList.contains('on'))return;if(e.key==='ArrowLeft')left=true;if(e.key==='ArrowRight')right=true;if(e.key===' '||e.key==='Enter'){e.preventDefault();if(state!=='play')start();}if(e.key==='Escape')close();}
   function kup(e){if(e.key==='ArrowLeft')left=false;if(e.key==='ArrowRight')right=false;}
+  // Movimiento por puntero/arrastre sobre el canvas (fluido, automático e intuitivo).
   function mv(e){if(state!=='play')return;var r=cv.getBoundingClientRect();paddle.x=((e.clientX-r.left)/r.width)*W;}
+  // Click de ratón: en idle/over arranca/reinicia; durante play no interfiere.
   function clk(){if(state!=='play')start();}
+  // TOUCH en el canvas: en idle/over reinicia de forma fiable en móvil; preventDefault evita el
+  // click sintético duplicado. Durante play NO consume el gesto (así el arrastre/puntero sigue).
+  function ctouch(e){if(state!=='play'){e.preventDefault();start();}}
   var gl=document.getElementById('g-left'),gr=document.getElementById('g-right');
   function gld(e){e.preventDefault();left=true;}function glu(){left=false;}function grd(e){e.preventDefault();right=true;}function gru(){right=false;}
-  function open(){ov.classList.add('on');ov.setAttribute('aria-hidden','false');state='idle';idle();document.addEventListener('keydown',key);document.addEventListener('keyup',kup);cv.addEventListener('pointermove',mv);cv.addEventListener('click',clk);gl.addEventListener('touchstart',gld);gl.addEventListener('touchend',glu);gr.addEventListener('touchstart',grd);gr.addEventListener('touchend',gru);}
-  function close(){ov.classList.remove('on');ov.setAttribute('aria-hidden','true');running=false;if(raf)cancelAnimationFrame(raf);raf=null;document.removeEventListener('keydown',key);document.removeEventListener('keyup',kup);cv.removeEventListener('pointermove',mv);cv.removeEventListener('click',clk);gl.removeEventListener('touchstart',gld);gl.removeEventListener('touchend',glu);gr.removeEventListener('touchstart',grd);gr.removeEventListener('touchend',gru);}
+  function open(){ov.classList.add('on');ov.setAttribute('aria-hidden','false');state='idle';
+    document.addEventListener('keydown',key);document.addEventListener('keyup',kup);
+    cv.addEventListener('pointermove',mv);cv.addEventListener('click',clk);cv.addEventListener('touchstart',ctouch,{passive:false});
+    gl.addEventListener('touchstart',gld);gl.addEventListener('touchend',glu);gr.addEventListener('touchstart',grd);gr.addEventListener('touchend',gru);
+    // arranca el bucle único (idle/over/play) una sola vez
+    if(!running){running=true;last=performance.now();loop();}}
+  function close(){ov.classList.remove('on');ov.setAttribute('aria-hidden','true');running=false;if(raf)cancelAnimationFrame(raf);raf=null;
+    document.removeEventListener('keydown',key);document.removeEventListener('keyup',kup);
+    cv.removeEventListener('pointermove',mv);cv.removeEventListener('click',clk);cv.removeEventListener('touchstart',ctouch,{passive:false});
+    gl.removeEventListener('touchstart',gld);gl.removeEventListener('touchend',glu);gr.removeEventListener('touchstart',grd);gr.removeEventListener('touchend',gru);}
   document.getElementById('gexit').addEventListener('click',close);
   return {open:open,close:close};
 })();
