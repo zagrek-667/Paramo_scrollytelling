@@ -391,7 +391,8 @@ var IMG = {
   niebla:'microdones_andino.jpg',
   roca:'consola_obsidiana.jpg',
   frailejon:'lagrimas_frailejon.jpg',
-  valle:'https://images.unsplash.com/photo-1547234935-80c7145ec969?auto=format&fit=crop&w=1900&q=85',
+  valle:'frailejones_custodia.jpg',
+  equilibrio:'paramo_andino_restaurado.jpg',
   desierto:'Rusted_steel_bunker_blast_door.jpg',
   duna:'Rusted_steel_bunker_blast_door.jpg',
   circuito:'circuito_oxidado.jpg',
@@ -431,7 +432,7 @@ var G = {
     "Vacía los embalses hacia el subsuelo y le niega el agua a los dos bandos por igual. 'Si no hay recurso, no hay conflicto', sentencia la voz metálica, sin odio y sin piedad."],
   nota:"Forzar los valores del sistema lo parte en dos. Este camino se derrumba; replantear pesa menos que hundirse con él.",
   opc:[{t:"Cancelar la intrusión y reiniciar la consola.",d:"llegada_paramo"}]},
- equilibrio_alcanzado:{track:'cota',img:IMG.valle,kicker:'Enlace · Equilibrio',titulo:'El equilibrio sintético',reward:'Matriz Simbiótica Activa',
+ equilibrio_alcanzado:{track:'cota',img:IMG.equilibrio,kicker:'Enlace · Equilibrio',titulo:'El equilibrio sintético',reward:'Matriz Simbiótica Activa',
   texto:["El agua vuelve a correr, fría y luminosa, por los canales de tungsteno y roca viva. La montaña y la máquina se reconocieron al fin, y ese pacto lo tejiste tú, con tu propia mano.",
     "Devolviste el latido a un mundo que se apagaba. El Páramo respira. La ciudad bebe. La simulación encuentra su calma. Cumpliste tu tarea como Enlace."],
   nota:"Cerraste el ciclo en equilibrio. El páramo te pide una última vigilia: protege el acuífero con tus propias manos.",
@@ -440,7 +441,7 @@ var G = {
 /* ---- CRÉDITOS: cierre de la obra (texto flotante interactivo) + acceso al minijuego ----
    Nodo especial: render() lo detecta por la bandera creditos y pinta un layout flotante propio
    (no el de párrafos + choices). Mantiene track 'cota' para no romper HUB_ORDER/progreso. */
- creditos:{track:'cota',img:IMG.valle,creditos:true,kicker:'Travesía · Créditos',titulo:'Páramo Omega',
+ creditos:{track:'cota',img:IMG.equilibrio,creditos:true,kicker:'Travesía · Créditos',titulo:'Páramo Omega',
   lineas:[
     {clase:'c-obra', txt:'Páramo Omega'},
     {clase:'c-inst', txt:'En el marco del Seminario de Educación en Tecnología'},
