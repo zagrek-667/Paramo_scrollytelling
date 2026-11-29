@@ -162,6 +162,23 @@
   .choice:hover,.choice:focus-visible{border-color:var(--ambar); background:rgba(201,135,47,.1); transform:translateX(5px); outline:none;}
   .choice .n{position:absolute; left:14px; top:50%; transform:translateY(-50%); font-family:'VT323',monospace; color:var(--ambar); font-size:1.1rem;}
 
+  /* ===== ENTRADA ACOPLADA AL SCROLL DE LAS CAJAS (opciones/análisis, estilo The Boat) =====
+     Las .choice y .analysis "asientan" al acercar su centro al centro del viewport: ligera
+     subida (translateY) + micro-escala que crece hasta 1, con la opacidad SIEMPRE alta (nunca
+     baja de ~0.85) para que las opciones permanezcan legibles y clicables en todo momento.
+     El JS fija --bx-op/--bx-ty/--bx-sc por frame (updateBoxFocus); usamos variables PROPIAS
+     (no --rf-*, que son de .body p) para no reintroducir el desvanecido de los párrafos.
+     Compone bien con la apertura .win-open/panelPop: esa animación usa fill-mode backwards y
+     termina enseguida, dejando el elemento en su regla base, donde estas vars toman el relevo. */
+  .choice,.analysis{
+    opacity:var(--bx-op,1);
+    transform:translate3d(0,var(--bx-ty,0px),0) scale(var(--bx-sc,1));
+    /* Solo transicionamos la opacidad: el transform lo mueve el scroll por frame (updateBoxFocus),
+       así la entrada sigue al scroll frame-a-frame en vez de arrastrarse 0.4s por detrás. */
+    transition:opacity .4s var(--ease);}
+  /* El hover de la opción conserva su desplazamiento propio (translateX) sin pelear con las vars. */
+  .choice:hover,.choice:focus-visible{transform:translate3d(5px,var(--bx-ty,0px),0) scale(var(--bx-sc,1));}
+
   /* ===== CRÉDITOS FLOTANTES (cierre de la obra) =====
      Texto flotante centrado + acciones con iconos. Entrada suave (fade-in heredado de #scene)
      y flotación continua muy leve de la tarjeta. Respeta prefers-reduced-motion (sin flotar). */
@@ -322,6 +339,9 @@
     #scene.cut-blur{filter:none !important; transform:none !important; transition:none !important;}
     /* Lectura estática y legible: sin fade por scroll ni desplazamiento. */
     .body p{opacity:1 !important; transform:none !important; transition:none !important; will-change:auto;}
+    /* Cajas (opciones/análisis): entrada acoplada al scroll neutralizada (estáticas y plenas). */
+    .choice,.analysis{opacity:1 !important; transform:none !important; transition:none !important;}
+    .choice:hover,.choice:focus-visible{transform:none !important;}
     .track-refugio #scene h2,.track-lyra #scene h2,.track-cronos #scene h2{animation:none !important;}
     /* Créditos estáticos: sin flotación ni desplazamientos en hover. */
     .credits-card{animation:none !important;}
@@ -815,6 +835,45 @@ function updateReadingFocus(){
   }
 }
 
+// ====== ENTRADA ACOPLADA AL SCROLL DE LAS CAJAS (B, estilo The Boat) ======
+// Espejo de updateReadingFocus pero para .choice/.analysis y con variables PROPIAS (--bx-*),
+// de modo que los párrafos conserven su ruta --rf-* intacta y las opciones no se añadan nunca
+// a READ_PS. A diferencia de los párrafos, esto es SOLO entrada (polish): la opacidad nunca cae
+// por debajo de BOX_OP_FLOOR (0.85) para que las opciones queden siempre legibles y clicables
+// (no se tocan pointer-events). El desplazamiento y la escala son pequeños (hasta 18px, 0.98→1).
+var BOX_ES=[];                  // cajas (.choice/.analysis) de la escena actual
+var BOX_OP_FLOOR=0.85;          // opacidad mínima: nunca menos (legibilidad/clic garantizados)
+var BOX_MAX_TY=18;              // subida máxima (px) cuando la caja está lejos del foco
+var BOX_MIN_SC=0.98;            // escala mínima fuera de foco (crece hasta 1 al centrarse)
+// collectBoxes: refresca la lista de cajas de la escena. En reduced-motion las deja planas.
+function collectBoxes(){
+  BOX_ES=[].slice.call(scene.querySelectorAll('.choice, .analysis'));
+  if(reduced){ BOX_ES.forEach(function(b){ b.style.removeProperty('--bx-op'); b.style.removeProperty('--bx-ty'); b.style.removeProperty('--bx-sc'); }); }
+}
+// updateBoxFocus: por cada caja mide la distancia de su centro al centro del viewport y asienta
+// opacidad/desplazamiento/escala conforme se acerca. Pensada para correr dentro del rAF de scroll.
+function updateBoxFocus(){
+  if(reduced || !BOX_ES.length) return;
+  var vh=window.innerHeight||document.documentElement.clientHeight, mid=vh/2;
+  var focus=vh*0.30;            // banda central donde la caja queda plena (op 1, sin desplazar)
+  var fade=vh*0.60;             // distancia a la que la caja alcanza su estado mínimo
+  for(var i=0;i<BOX_ES.length;i++){
+    var b=BOX_ES[i], r=b.getBoundingClientRect();
+    var center=r.top+r.height/2, adist=Math.abs(center-mid);
+    var t;                      // 0 = pleno foco, 1 = fuera de foco
+    if(adist<=focus) t=0;
+    else if(adist>=fade) t=1;
+    else t=(adist-focus)/(fade-focus);
+    var e=t*t*(3-2*t);          // smoothstep
+    var op=1-(1-BOX_OP_FLOOR)*e;
+    var ty=BOX_MAX_TY*e;        // SOLO entrada: siempre sube desde abajo, sin invertir signo
+    var sc=1-(1-BOX_MIN_SC)*e;
+    b.style.setProperty('--bx-op',op.toFixed(3));
+    b.style.setProperty('--bx-ty',ty.toFixed(1)+'px');
+    b.style.setProperty('--bx-sc',sc.toFixed(4));
+  }
+}
+
 // ====== ICONOS SVG INLINE (sin librerías, heredan currentColor de los tokens) ======
 // play  : gota con triángulo de "iniciar" dentro (tema Guardián del Acuífero).
 // home  : montaña/páramo con sendero, para la vuelta al inicio.
@@ -850,6 +909,8 @@ function renderCredits(s){
   scene.classList.remove('win-open'); void scene.offsetWidth; if(!reduced) scene.classList.add('win-open');
   // No hay párrafos de cuerpo en esta escena: la lectura por scroll queda inactiva.
   READ_PS=[];
+  // Los créditos no tienen cajas de opción/análisis: desactiva la entrada acoplada (B).
+  BOX_ES=[];
   [].slice.call(scene.querySelectorAll('.credit-btn')).forEach(function(b){
     b.addEventListener('click',function(){ transitionTo(b.getAttribute('data-go')); });
   });
@@ -893,6 +954,8 @@ function render(id, pushHist){
   scene.classList.remove('win-open'); void scene.offsetWidth; if(!reduced) scene.classList.add('win-open');
   // lectura acoplada al scroll: recoge los párrafos del cuerpo narrativo de esta escena
   collectParagraphs();
+  // entrada acoplada al scroll (B): recoge las cajas (.choice/.analysis) de esta escena
+  collectBoxes();
   // listeners de elección
   [].slice.call(scene.querySelectorAll('.choice')).forEach(function(b){
     b.addEventListener('click',function(){ var go=b.getAttribute('data-go'); transitionTo(go); });
@@ -904,6 +967,8 @@ function render(id, pushHist){
   // recalcula el foco de lectura inmediatamente tras pintar y reposicionar el scroll, para que
   // los párrafos ya en la zona de foco se muestren plenos y ninguno quede atascado atenuado.
   updateReadingFocus();
+  // asienta las cajas (B) en su estado inicial correcto tras pintar y reposicionar el scroll.
+  updateBoxFocus();
   // narra la escena actual (cuerpo + opciones) si el narrador está activo; cancela la anterior
   NARRATOR.speakScene(s);
   refreshRoutes();
@@ -960,6 +1025,9 @@ function beginPlayback(){ if(playing||entered)return; playing=true; if(loadTO){c
 // El desbloqueo de audio y el arranque del viento ocurren DENTRO del gesto de click (requisito en móvil): no lo muevas.
 function beginEntry(wantSound,btn){
   if(started)return; started=true; withSound=!!wantSound;
+  // Micro-parallax de giroscopio (D): iOS exige pedir permiso DENTRO del gesto de click. Se intenta
+  // aquí; si no hay API o se deniega, cae en silencio (el parallax de puntero de escritorio sigue).
+  if(window.__enableGyro){ try{ window.__enableGyro(); }catch(e){} }
   if(withSound){ AUDIO.unlock(); WIND.start(); if(soundMuted){ soundMuted=false; reflectSound(); } }
   else { AUDIO.mute(true); soundMuted=true; reflectSound(); }
   // Estado de carga: feedback mientras Intro.mp4 (~8.6 MB) precarga, para que no parezca que la experiencia se rompió.
@@ -1225,22 +1293,115 @@ var GAME=(function(){
   return {open:open,close:close};
 })();
 
-/* Scroll coalescido con rAF: parallax leve del fondo + lectura acoplada al scroll (estilo The Boat).
-   Un único listener {passive:true} para scroll y resize; el trabajo real corre una vez por frame. */
+/* ====== MOVIMIENTO/INMERSIÓN "THE BOAT" (A + C + D) ======
+   Todo el movimiento de las capas de fondo fluye por UN solo compositor de transform por frame
+   (composeLayers) para que A (zoom progresivo del fondo), C (tercer plano de parallax en #sand)
+   y D (micro-parallax de puntero/giroscopio) SUMEN sus aportes en lugar de pisarse. Hay un único
+   listener de 'scroll' (+resize) coalescido con rAF (requestScrollFrame/onScrollFrame), tal como
+   antes. D añade un ÚNICO rAF continuo extra que solo suaviza (lerp) el offset de puntero/giro y
+   vuelve a llamar a composeLayers; 'mousemove' y 'deviceorientation' NO llaman a rAF, solo fijan
+   objetivos. Todo guardado por if(!reduced) para no pelear con el CSS de prefers-reduced-motion. */
 if(!reduced){
   var rfTicking=false;
   var haze=document.getElementById('haze');
+  var sand=document.getElementById('sand');
+  // Estado compartido del compositor
+  var lastY=window.scrollY||window.pageYOffset||0;  // último scrollY conocido
+  var pointerTX=0, pointerTY=0;   // objetivo de puntero/giro, normalizado ~[-1..1]
+  var curTX=0, curTY=0;           // offset suavizado (lerp) hacia el objetivo
+  // C: coeficiente de parallax vertical de la arena. 0.03 < 0.06 (fondo) < 0.12 (calima): la arena
+  // se desplaza MÁS LENTO que el fondo, por lo que se lee como un plano más lejano/independiente.
+  var SAND_COEFF=0.03;
+  // A: zoom progresivo del fondo. Base 1.06 (igual que el CSS) que crece de forma MONÓTONA y
+  // continua hacia ~1.10 según el scroll TOTAL (sin módulo, para que no haya "pop"/salto al cruzar
+  // cada viewport). Curva asintótica acotada:
+  //   zoom = 1.06 + 0.04 * (y / (y + K))   con K ≈ una altura de viewport
+  // Empieza exactamente en 1.06 (y=0), sube suave y nunca alcanza ni supera 1.10 (tope asintótico),
+  // de modo que el "breathing" es continuo y jamás revela borde ni da un salto visible.
+  // D: amplitudes máximas de micro-parallax (px). Pequeñas, dentro del margen que da scale(1.06) /
+  // inset:-8% -4%, de modo que nunca aparece borde ni scroll horizontal. Las capas más "cercanas/
+  // rápidas" reciben un poco más (calima > fondo > arena).
+  var BG_AMP_X=7, BG_AMP_Y=6, HAZE_AMP_X=12, HAZE_AMP_Y=10, SAND_AMP_X=4, SAND_AMP_Y=4;
+  // composeLayers: ÚNICA función que escribe el transform de cada capa de fondo, combinando el
+  // término de scroll (y*coef), el zoom A (solo #bg) y el offset de puntero/giro D (curTX/curTY).
+  function composeLayers(){
+    var y=lastY;
+    var vh=window.innerHeight||document.documentElement.clientHeight||1;
+    var yz=y>0?y:0;                                 // sin tramos negativos (rebote/overscroll)
+    var zoom=1.06+0.04*(yz/(yz+vh));                // A: 1.06 → 1.10, monótono/continuo, sin pop
+    // #bg: conserva su filter (vive en CSS); aquí solo escala + traslada. El término de scroll
+    // (y*0.06) y el de puntero (curTY*BG_AMP_Y) SE SUMAN en el eje vertical.
+    bg.style.transform='scale('+zoom.toFixed(4)+') translate('+(curTX*BG_AMP_X).toFixed(2)+'px,'+(y*0.06+curTY*BG_AMP_Y).toFixed(2)+'px)';
+    if(haze)haze.style.transform='translate('+(curTX*HAZE_AMP_X).toFixed(2)+'px,'+(y*0.12+curTY*HAZE_AMP_Y).toFixed(2)+'px)';
+    // C + D en la arena. Bajo reduced-motion #sand es display:none y SAND no arranca, pero aun así
+    // guardamos por reduced a nivel global, por lo que aquí no se escribe cuando reduced=true.
+    if(sand)sand.style.transform='translate('+(curTX*SAND_AMP_X).toFixed(2)+'px,'+(y*SAND_COEFF+curTY*SAND_AMP_Y).toFixed(2)+'px)';
+  }
   function onScrollFrame(){
     rfTicking=false;
-    var y=window.scrollY||window.pageYOffset||0;
-    bg.style.transform='scale(1.06) translateY('+(y*0.06)+'px)';
-    // Parallax de dos velocidades: la calima seca se desplaza más que el fondo (profundidad).
-    if(haze)haze.style.transform='translateY('+(y*0.12)+'px)';
+    lastY=window.scrollY||window.pageYOffset||0;
+    composeLayers();
     updateReadingFocus();
+    updateBoxFocus();
   }
   function requestScrollFrame(){ if(!rfTicking){ rfTicking=true; requestAnimationFrame(onScrollFrame); } }
   window.addEventListener('scroll',requestScrollFrame,{passive:true});
   window.addEventListener('resize',requestScrollFrame,{passive:true});
+
+  // ====== D: puntero (desktop) + giroscopio (móvil/iOS) ======
+  // Ambos SOLO fijan pointerTX/pointerTY (objetivo normalizado); el suavizado y la escritura del
+  // transform ocurren en el rAF continuo de abajo, que reutiliza composeLayers (sin duplicar nada).
+  function onMouseMove(e){
+    var w=window.innerWidth||1, h=window.innerHeight||1;
+    pointerTX=((e.clientX/w)*2-1);   // -1 (izq) .. 1 (der)
+    pointerTY=((e.clientY/h)*2-1);   // -1 (arriba) .. 1 (abajo)
+  }
+  window.addEventListener('mousemove',onMouseMove,{passive:true});
+  // Giroscopio: gamma (izq/der, ~-90..90) y beta (adelante/atrás, ~-180..180). Clampa a un rango
+  // suave para que un giro pequeño ya cubra el efecto, sin exagerar.
+  function onDeviceOrientation(e){
+    if(e.gamma==null&&e.beta==null)return;
+    var g=Math.max(-25,Math.min(25,e.gamma||0));
+    var b=Math.max(-25,Math.min(25,(e.beta||0)-45)); // centro aprox. al sostener el móvil inclinado
+    pointerTX=g/25;
+    pointerTY=b/25;
+  }
+  // Añade el listener de orientación. En iOS 13+ requiere permiso previo (DeviceOrientationEvent
+  // .requestPermission) disparado por un gesto; eso se intenta en los botones de entrada. Si la API
+  // no existe, se añade directamente. Idempotente mediante el flag goGyroBound.
+  var goGyroBound=false;
+  function bindGyro(){
+    if(goGyroBound)return; goGyroBound=true;
+    try{ window.addEventListener('deviceorientation',onDeviceOrientation,{passive:true}); }catch(e){}
+  }
+  // enableGyro: invocado desde el gesto de click de entrada. Pide permiso en iOS; en cualquier
+  // error/denegación/ausencia cae en silencio (el parallax de puntero de escritorio sigue vivo).
+  function enableGyro(){
+    try{
+      var D=window.DeviceOrientationEvent;
+      if(D&&typeof D.requestPermission==='function'){
+        D.requestPermission().then(function(res){ if(res==='granted') bindGyro(); }).catch(function(){});
+      } else {
+        bindGyro();
+      }
+    }catch(e){ /* nunca lanza ni bloquea la experiencia */ }
+  }
+  // Expuesto al flujo de entrada (se llama dentro del click de btn-start / btn-start-silent).
+  window.__enableGyro=enableGyro;
+
+  // rAF continuo (ÚNICO extra): suaviza el offset de puntero/giro hacia su objetivo y recompone,
+  // de modo que el micro-parallax se mueva aunque no haya scroll. Reutiliza composeLayers.
+  // Cortocircuito en reposo: si el offset ya convergió (no queda movimiento de puntero/giro
+  // apreciable) y no hay frame de scroll pendiente, NO se recompone, para que el fondo baje a 0
+  // de CPU/GPU en reposo. onScrollFrame sigue recomponiendo por su cuenta cuando hay scroll.
+  var PTR_EPS=0.0005;  // umbral de convergencia (en unidades normalizadas del offset)
+  (function pointerLoop(){
+    curTX+=(pointerTX-curTX)*0.08;   // lerp suave
+    curTY+=(pointerTY-curTY)*0.08;
+    var moving=Math.abs(pointerTX-curTX)>PTR_EPS||Math.abs(pointerTY-curTY)>PTR_EPS;
+    if(moving||rfTicking)composeLayers();  // en reposo (convergido y sin scroll pendiente) se omite
+    requestAnimationFrame(pointerLoop);
+  })();
 }
 
 })();
