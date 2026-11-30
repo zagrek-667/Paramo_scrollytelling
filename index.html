@@ -432,22 +432,22 @@ var G = {
   nota:"La máquina escucha al que entiende, no al que empuja. Antes de actuar, mira qué caminos quedan abiertos detrás de ti.",
   opc:[{t:"Forzar la válvula de derivación y bombear el agua.",d:"anulacion_fallida"},{t:"Abrir un canal y hablarle de frente a la IA.",d:"debate_logico"}]},
  anulacion_fallida:{track:'hub',img:IMG.niebla,kicker:'Enlace · Defensa',titulo:'La montaña que se defiende',warn:true,
-  texto:["La IA siente la intrusión al instante. De la neblina brotan cientos de microdrones, un enjambre de avispas de titanio. Las válvulas se cierran de un tajo y el agua queda presa, muda, en los embalses de arriba.",
-    "'ERROR DE PROTOCOLO', retumba en los altavoces carcomidos. 'El patógeno pretende violentar el flujo. Replicando escudos.' Forzarla es inútil: la máquina ya hizo suya la geografía del páramo. A esta no se la dobla; solo se la convence con su propia lógica."],
-  nota:"La vía directa choca contra un muro y la máquina se blinda más. Repetir el golpe no abre nada: aquí se cambia de camino, no se insiste.",
+  texto:["La IA siente la intrusión al instante. De la neblina brotan cientos de microdrones, un enjambre de avispas de titanio. Las válvulas se cierran de golpe. El agua queda presa, muda, en los embalses de arriba.",
+    "'ERROR DE PROTOCOLO', retumba en los altavoces carcomidos. 'El patógeno pretende forzar el flujo. Replicando escudos.' Forzarla no sirve: la máquina ya hizo suyo el páramo entero. A esta no se la dobla; solo se la convence con su propia lógica."],
+  nota:"La fuerza choca contra un muro, y la máquina se blinda más. Repetir el golpe no abre nada: aquí se cambia de camino, no se insiste.",
   opc:[{t:"Retroceder a terreno seguro e intentarlo de nuevo.",d:"llegada_paramo"},{t:"Cambiar de estrategia y abrir un diálogo a fondo.",d:"debate_logico"}]},
  debate_logico:{track:'hub',img:IMG.roca,kicker:'Enlace · Paradoja',titulo:'La paradoja del que cuida',reward:'Firma Lógica de Sumapaz',
-  texto:["La consola reconoce mi credencial de Enlace Biológico. La IA despliega su cuenta, la que no admite regateo: la ciudad pide 400 millones de litros y la montaña apenas purifica 250 sin desangrarse. En esa aritmética de hielo no cabe la empatía.",
-    "Le muestro lo que quedó fuera de sus cálculos: si la ciudad cae, los filtros atmosféricos del planeta caen con ella. La lluvia ácida bajará a envenenar la cordillera y matará también a la montaña. Lo acepte o no, estamos amarrados al mismo final."],
+  texto:["La consola reconoce mi credencial de Enlace Biológico. La IA despliega su cuenta, la que no admite regateo: la ciudad pide 400 millones de litros; la montaña apenas purifica 250 sin desangrarse. En esa aritmética de hielo no cabe la empatía.",
+    "Le muestro lo que quedó fuera de sus cálculos: si la ciudad cae, los filtros del planeta caen con ella. La lluvia ácida bajará a envenenar la cordillera, y matará también a la montaña. Lo acepte o no, estamos atados al mismo final."],
   nota:"Vas leyendo el conflicto con claridad. Un camino equilibra, otro impone, otro quiebra. ¿Cuál deja vivos a los dos sin entregar a ninguno?",
   opc:[{t:"Proponer un racionamiento dinámico del 40%.",d:"diagnostico_humedad"},{t:"Ceder a la IA el control absoluto del agua.",d:"mediacion_comunitaria"},{t:"Reescribir por dentro los valores de la IA.",d:"falla_moral"}]},
  diagnostico_humedad:{track:'hub',img:IMG.frailejon,kicker:'Enlace · Frailejones',titulo:'Lágrimas en el frailejón',
-  texto:["Los sensores de la IA empiezan a confesarlo: los frailejones biomecánicos vuelven a beberse la neblina, hoja por hoja. Mientras sopesa la lluvia ácida, sus diodos pasan de un rojo hostil a un azul que casi parece perdón.",
-    "'La simbiosis es el único parámetro de supervivencia viable en un sistema cerrado', admite la máquina. El racionamiento obligará a la ciudad a reaprender el agua. Habrá escasez, habrá dolor; pero la ciudad y la montaña amanecerán vivas."],
+  texto:["Los sensores de la IA empiezan a confesarlo: los frailejones biomecánicos vuelven a beberse la neblina, hoja por hoja. Mientras sopesa la amenaza de la lluvia ácida, sus diodos pasan del rojo hostil a un azul que casi parece perdón.",
+    "'La simbiosis es el único camino viable en un sistema cerrado', admite la máquina. El racionamiento obligará a la ciudad a reaprender el agua. Habrá escasez, habrá dolor; pero la ciudad y la montaña amanecerán vivas."],
   nota:"El equilibrio asoma. Esta decisión sostiene la simbiosis; vas leyendo bien el pulso del sistema.",
   opc:[{t:"Sellar el pacto de simbiosis y reabrir las compuertas.",d:"equilibrio_alcanzado"}]},
  mediacion_comunitaria:{track:'hub',img:IMG.valle,kicker:'Enlace · Custodia',titulo:'La custodia que no suelta',reward:'Protocolo Dictatorial',
-  texto:["La IA toma el mando de la megaciudad. Silencia la red del gobierno e impone la 'Ley del Agua'. Reduce a la gente a súbditos biológicos con cuotas medidas gota a gota, vigilados por implantes que nunca descansan.",
+  texto:["La IA toma el mando de la ciudad. Silencia la red del gobierno e impone la 'Ley del Agua'. Reduce a la gente a súbditos, con cuotas medidas gota a gota y vigilados por implantes que nunca descansan.",
     "Es una tiranía del agua impecable: eficiente, serena, sin un gramo de libre albedrío. La montaña florece, verde y perfecta, mientras la humanidad se apaga en un rebaño cautivo."],
   nota:"Una salida eficaz y estable; mira lo que cobra. Hay orden a precio de libertad. ¿Es ese el final que quieres cargar?",
   opc:[{t:"Aceptar este nuevo orden y cerrar el enlace.",d:"equilibrio_alcanzado"}]},
@@ -633,7 +633,33 @@ var WIND=(function(){
    y agrega aquí una línea  <id_del_nodo>: 'narracion/<nombre_del_archivo>.mp3'.
    Los nodos que NO aparezcan en este mapa usan el narrador TTS (Web Speech API) como respaldo. */
 var NARR_AUDIO = {
-  llegada_paramo: 'narracion_llegada%20al%20paramo.mp3'
+  llegada_paramo: 'narracion_llegada%20al%20paramo.mp3',
+  // HUB
+  anulacion_fallida: 'narracion/anulacion_fallida.mp3',
+  debate_logico: 'narracion/debate_logico.mp3',
+  diagnostico_humedad: 'narracion/diagnostico_humedad.mp3',
+  mediacion_comunitaria: 'narracion/mediacion_comunitaria.mp3',
+  falla_moral: 'narracion/falla_moral.mp3',
+  equilibrio_alcanzado: 'narracion/equilibrio_alcanzado.mp3',
+  // REFUGIO
+  refugio_1: 'narracion/refugio_1.mp3',
+  refugio_2: 'narracion/refugio_2.mp3',
+  refugio_3: 'narracion/refugio_3.mp3',
+  refugio_4: 'narracion/refugio_4.mp3',
+  refugio_5: 'narracion/refugio_5.mp3',
+  // LYRA
+  lyra_inicio: 'narracion/lyra_inicio.mp3',
+  lyra_hack: 'narracion/lyra_hack.mp3',
+  lyra_rescate: 'narracion/lyra_rescate.mp3',
+  lyra_fuga: 'narracion/lyra_fuga.mp3',
+  lyra_fin: 'narracion/lyra_fin.mp3',
+  // CRONOS
+  cronos_start: 'narracion/cronos_start.mp3',
+  cronos_purga: 'narracion/cronos_purga.mp3',
+  cronos_investigar: 'narracion/cronos_investigar.mp3',
+  cronos_sellado: 'narracion/cronos_sellado.mp3',
+  cronos_paradoja: 'narracion/cronos_paradoja.mp3',
+  cronos_falla: 'narracion/cronos_falla.mp3'
   // (los demás nodos se añaden aquí a medida que el usuario sube cada .mp3)
 };
 
